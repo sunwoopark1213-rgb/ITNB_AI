@@ -11,6 +11,7 @@ from sqlalchemy import (
     BigInteger,
     Integer,
     UniqueConstraint,
+    JSON,
     func,
     true,
 )
@@ -299,3 +300,33 @@ class Product(Base):
     spec: Mapped[str] = mapped_column(String(200))
     unit_price: Mapped[int] = mapped_column(BigInteger)
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=true())
+
+
+
+class Email(Base):
+    __tablename__ = "emails"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "source", "uid", name="uq_emails_uid"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    source: Mapped[str] = mapped_column(String(10))
+    uid: Mapped[str] = mapped_column(String(100))
+    sender_name: Mapped[str] = mapped_column(String(200))
+    sender_address: Mapped[str] = mapped_column(String(255))
+    subject: Mapped[str] = mapped_column(String(500))
+    body: Mapped[str] = mapped_column(Text)
+    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attachment_names: Mapped[list] = mapped_column(JSON)
+    customer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("customers.id", ondelete="SET NULL")
+    )
+    category: Mapped[str] = mapped_column(String(20))
+    raw_name: Mapped[str | None] = mapped_column(String(32))
+    is_important: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    customer: Mapped["Customer | None"] = relationship()
+
+    @property
+    def customer_name(self):
+        return self.customer.name if self.customer else None

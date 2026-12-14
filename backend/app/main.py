@@ -8,6 +8,7 @@ from app.dashboard import router as dashboard_router
 from app.documents import router as documents_router
 from app.files import router as files_router
 from app.checks import router as checks_router
+from app.emails import router as emails_router
 
 from app.db import engine
 
@@ -20,6 +21,7 @@ app.include_router(dashboard_router)
 app.include_router(documents_router)
 app.include_router(files_router)
 app.include_router(checks_router)
+app.include_router(emails_router)
 
 @app.get("/api/health")
 def health(response: Response):
