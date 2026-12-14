@@ -324,6 +324,8 @@ class Email(Base):
     )
     category: Mapped[str] = mapped_column(String(20))
     raw_name: Mapped[str | None] = mapped_column(String(32))
+    needs_reply: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    draft: Mapped[str | None] = mapped_column(Text)
     is_important: Mapped[bool] = mapped_column(Boolean, server_default="false")
     customer: Mapped["Customer | None"] = relationship()
 

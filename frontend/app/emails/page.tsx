@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import AppShell from "../../components/AppShell";
+import AiPanel from "../../components/AiPanel";
 
 type Mail = {
   id: number;
@@ -15,7 +16,7 @@ type Mail = {
   category: string;
   is_important: boolean;
 };
-type Detail = Mail & { body: string };
+type Detail = Mail & { body: string; draft: string | null; needs_reply: boolean };
 
 const categories: Record<string, string> = {
   quote: "견적",
@@ -32,6 +33,7 @@ function Emails() {
   const [mails, setMails] = useState<Mail[]>([]);
   const [selected, setSelected] = useState<Detail | null>(null);
   const [filter, setFilter] = useState("");
+  const [unanswered, setUnanswered] = useState(false);
   const [offset, setOffset] = useState(0);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -59,12 +61,13 @@ function Emails() {
       offset: String(offset),
     });
     if (filter) params.set("category", filter);
+    if (unanswered) params.set("needs_reply", "true");
     try {
       setMails(await request(`/api/emails?${params}`));
     } catch {
       setMessage("목록을 불러오지 못했습니다.");
     }
-  }, [filter, offset, request]);
+  }, [filter, unanswered, offset, request]);
 
   useEffect(() => {
     load();
@@ -92,7 +95,7 @@ function Emails() {
   const open = (id: number) =>
     run(async () => setSelected(await request(`/api/emails/${id}`)));
 
-  const update = (data: { category?: string; is_important?: boolean }) =>
+  const update = (data: Record<string, unknown>) =>
     run(async () => {
       if (!selected) return;
       setSelected(
@@ -131,6 +134,18 @@ function Emails() {
             </option>
           ))}
         </select>
+        <label className="flex items-center gap-1 text-sm">
+          <input
+            type="checkbox"
+            checked={unanswered}
+            onChange={(e) => {
+              setUnanswered(e.target.checked);
+              setOffset(0);
+              setSelected(null);
+            }}
+          />
+          미회신만
+        </label>
         {message && <p className="text-sm text-slate-700">{message}</p>}
       </div>
 
@@ -215,6 +230,7 @@ function Emails() {
                 {name}
               </a>
             ))}
+            <AiPanel key={selected.id} mail={selected} onUpdate={update} />
           </article>
         )}
       </div>

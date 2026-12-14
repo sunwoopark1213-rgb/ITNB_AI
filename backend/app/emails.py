@@ -6,7 +6,7 @@ from urllib.parse import quote
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -31,15 +31,19 @@ class EmailOut(BaseModel):
     customer_name: str | None
     category: str
     is_important: bool
+    needs_reply: bool
 
 
 class EmailDetail(EmailOut):
     body: str
+    draft: str | None
 
 
 class EmailUpdate(BaseModel):
     category: Category | None = None
     is_important: bool | None = None
+    needs_reply: bool | None = None
+    draft: str | None = Field(default=None, max_length=10000)
 
 
 class SyncResult(BaseModel):
@@ -134,6 +138,7 @@ def sync(
 @router.get("", response_model=list[EmailOut])
 def list_emails(
     category: Category | None = None,
+    needs_reply: bool = False,
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     user: User = Depends(get_current_user),
@@ -144,6 +149,8 @@ def list_emails(
     )
     if category:
         query = query.where(Email.category == category)
+    if needs_reply:
+        query = query.where(Email.needs_reply)
     query = query.order_by(Email.received_at.desc().nulls_last(), Email.id.desc())
     return db.scalars(query.limit(limit).offset(offset)).all()
 
