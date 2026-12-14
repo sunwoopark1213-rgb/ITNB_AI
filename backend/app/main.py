@@ -1,0 +1,26 @@
+from fastapi import FastAPI, Response
+from sqlalchemy import text
+from app.auth import router as auth_router
+from app.customers import router as customers_router
+from app.work import router as work_router
+from app.schedule import router as schedule_router
+from app.dashboard import router as dashboard_router
+
+from app.db import engine
+
+app = FastAPI(title="ITNB Executive AI")
+app.include_router(auth_router)
+app.include_router(customers_router)
+app.include_router(work_router)
+app.include_router(schedule_router)
+app.include_router(dashboard_router)
+
+@app.get("/api/health")
+def health(response: Response):
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except Exception:
+        response.status_code = 503
+        return {"status": "error", "database": "disconnected"}
+    return {"status": "ok", "database": "connected"}
