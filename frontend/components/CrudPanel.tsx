@@ -110,8 +110,7 @@ export default function CrudPanel({
       if (response.ok) return true;
       if (response.status === 401) router.replace("/login");
       else if (response.status === 403) setError("권한이 없습니다.");
-      else if (response.status === 409)
-        setError("업무가 남아 있는 프로젝트는 삭제할 수 없습니다.");
+      else if (response.status === 409) setError((await response.json()).detail);
       else if (response.status === 422)
         setError("입력값을 확인해 주세요. 마감일은 시작일 이후여야 합니다.");
       else setError("처리하지 못했습니다.");
@@ -160,7 +159,7 @@ export default function CrudPanel({
         dateStyle: "short",
         timeStyle: "short",
       });
-    if (field.nameKey) return item[field.nameKey];
+    if (field.nameKey) return item[field.key];
     const option = field.options?.find((o) => o.value === item[field.key]);
     return option ? option.label : item[field.key];
   }

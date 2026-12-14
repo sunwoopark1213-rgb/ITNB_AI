@@ -5,6 +5,9 @@ from app.customers import router as customers_router
 from app.work import router as work_router
 from app.schedule import router as schedule_router
 from app.dashboard import router as dashboard_router
+from app.documents import router as documents_router
+from app.files import router as files_router
+from app.checks import router as checks_router
 
 from app.db import engine
 
@@ -14,6 +17,9 @@ app.include_router(customers_router)
 app.include_router(work_router)
 app.include_router(schedule_router)
 app.include_router(dashboard_router)
+app.include_router(documents_router)
+app.include_router(files_router)
+app.include_router(checks_router)
 
 @app.get("/api/health")
 def health(response: Response):

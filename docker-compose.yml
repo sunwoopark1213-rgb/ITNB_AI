@@ -13,17 +13,21 @@ services:
   backend:
     build: ./backend
     env_file: ${HOME}/.config/itnb-ai/app.env
+    volumes:
+      - filedata:/data/files
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy
-        
+
   frontend:
     build: ./frontend
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:
       - backend
+
 volumes:
   pgdata:
+  filedata:
