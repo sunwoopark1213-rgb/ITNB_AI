@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_user, get_db
-from app.models import Customer, Event, Project, Task, User
+from app.models import Approval, Customer, Event, Project, Task, User
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 KST = timezone(timedelta(hours=9))
@@ -34,6 +34,7 @@ class Dashboard(BaseModel):
     active_projects: int
     open_tasks: int
     overdue_tasks: int
+    pending_approvals: int
     today_events: list[TodayEvent]
     my_tasks: list[MyTask]
 
@@ -66,6 +67,11 @@ def dashboard(
     ).all()
 
     return Dashboard(
+        pending_approvals=db.scalar(
+            select(func.count())
+            .select_from(Approval)
+            .where(Approval.status == "pending", Approval.approver_id == user.id)
+        ),
         customers=count(db, Customer),
         active_projects=count(db, Project, Project.status == "active"),
         open_tasks=count(db, Task, Task.status != "done"),

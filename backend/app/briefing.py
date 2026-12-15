@@ -1,0 +1,63 @@
+from datetime import datetime, time, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import notify
+from app.auth import audit, get_current_user, get_db, require_roles
+from app.dashboard import KST, count
+from app.models import Event, Project, Task, User
+
+router = APIRouter(prefix="/api/briefing", tags=["briefing"])
+
+
+class Briefing(BaseModel):
+    text: str
+    slack_enabled: bool
+
+
+def build_briefing(db: Session) -> str:
+    today = datetime.now(KST).date()
+    start = datetime.combine(today, time.min, tzinfo=KST)
+    overdue = (Task.is_active, Task.status != "done", Task.due_date < today)
+    ids = db.scalars(select(Task.id).where(*overdue).order_by(Task.due_date)).all()
+    numbers = ", ".join(f"#{i}" for i in ids[:10])
+    events = count(
+        db,
+        Event,
+        Event.start_at < start + timedelta(days=1),
+        Event.end_at >= start,
+    )
+    return "\n".join(
+        [
+            f"[DEMO] ITNB 일일 브리핑 ({today})",
+            f"오늘 일정: {events}건",
+            f"진행 중 프로젝트: {count(db, Project, Project.status == 'active')}건",
+            f"미완료 업무: {count(db, Task, Task.status != 'done')}건",
+            f"지연 업무: {len(ids)}건" + (f" ({numbers})" if numbers else ""),
+        ]
+    )
+
+
+@router.get("", response_model=Briefing)
+def preview(
+    user: User = Depends(get_current_user), db: Session = Depends(get_db)
+):
+    return Briefing(text=build_briefing(db), slack_enabled=notify.enabled())
+
+
+@router.post("/send")
+def send(
+    request: Request,
+    user: User = Depends(require_roles("admin", "executive")),
+    db: Session = Depends(get_db),
+):
+    if not notify.enabled():
+        raise HTTPException(status_code=409, detail="Slack이 꺼져 있습니다.")
+    if not notify.send_slack(build_briefing(db)):
+        raise HTTPException(status_code=502, detail="Slack 전송에 실패했습니다.")
+    audit(db, "briefing_send", request, user_id=user.id, email=user.email)
+    db.commit()
+    return {"status": "ok"}

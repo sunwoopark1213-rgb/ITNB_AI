@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.auth import audit, get_current_user, get_db
 from app.dashboard import KST
 from app.emails import source_name
-from app.models import Customer, Document, Email, Event, Project, Task, User
+from app.models import Approval, Customer, Document, Email, Event, Project, Task, User
 
 router = APIRouter(prefix="/api", tags=["assistant"])
 LIMIT = 10
@@ -158,7 +158,10 @@ def answer(db: Session, user: User, question: str) -> str:
         first = datetime.now(KST).date().replace(day=1)
         return quotes(db, "이번 달 발행 견적", first)
     if "결재" in text:
-        return "결재 관리는 Phase 8에서 추가됩니다."
+        query = select(Approval).where(
+            Approval.status == "pending", Approval.approver_id == user.id
+        ).order_by(Approval.id)
+        return section(db, "내 결재 대기", query, lambda a: f"#{a.id} {a.title}")
     if "업무" in text:
         return open_tasks(db, "내 미완료 업무", Task.assignee_id == user.id)
     return HELP

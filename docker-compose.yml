@@ -12,11 +12,24 @@ services:
 
   backend:
     build: ./backend
-    env_file: ${HOME}/.config/itnb-ai/app.env
+    env_file:
+      - ${HOME}/.config/itnb-ai/app.env
+      - ${HOME}/.config/itnb-ai/.env
     volumes:
       - filedata:/data/files
     ports:
       - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  scheduler:
+    build: ./backend
+    command: ["python", "-m", "app.scheduler"]
+    env_file:
+      - ${HOME}/.config/itnb-ai/app.env
+      - ${HOME}/.config/itnb-ai/.env
+    restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy

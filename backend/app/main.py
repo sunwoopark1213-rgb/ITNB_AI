@@ -1,31 +1,53 @@
-from fastapi import FastAPI, Response
+from fastapi import FastAPI, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import text
-from app.auth import router as auth_router
-from app.customers import router as customers_router
-from app.work import router as work_router
-from app.schedule import router as schedule_router
-from app.dashboard import router as dashboard_router
-from app.documents import router as documents_router
-from app.files import router as files_router
-from app.checks import router as checks_router
-from app.emails import router as emails_router
-from app.mail_ai import router as mail_ai_router
-from app.assistant import router as assistant_router
 
+from app.assistant import router as assistant_router
+from app.auth import router as auth_router
+from app.briefing import router as briefing_router
+from app.checks import router as checks_router
+from app.customers import router as customers_router
+from app.dashboard import router as dashboard_router
 from app.db import engine
+from app.documents import router as documents_router
+from app.emails import router as emails_router
+from app.files import router as files_router
+from app.mail_ai import router as mail_ai_router
+from app.notify import error_alert
+from app.schedule import router as schedule_router
+from app.work import router as work_router
+from app.approvals import router as approvals_router
+from app.admin import router as admin_router
 
 app = FastAPI(title="ITNB Executive AI")
-app.include_router(auth_router)
-app.include_router(customers_router)
-app.include_router(work_router)
-app.include_router(schedule_router)
-app.include_router(dashboard_router)
-app.include_router(documents_router)
-app.include_router(files_router)
-app.include_router(checks_router)
-app.include_router(emails_router)
-app.include_router(mail_ai_router)
-app.include_router(assistant_router)
+
+for router in (
+    auth_router,
+    customers_router,
+    work_router,
+    schedule_router,
+    dashboard_router,
+    documents_router,
+    files_router,
+    checks_router,
+    emails_router,
+    mail_ai_router,
+    approvals_router,
+    assistant_router,
+    admin_router,
+    briefing_router,
+):
+    app.include_router(router)
+
+
+@app.middleware("http")
+async def alert_errors(request: Request, call_next):
+    try:
+        return await call_next(request)
+    except Exception as error:
+        await run_in_threadpool(error_alert, request.method, type(error).__name__)
+        raise
+
 
 @app.get("/api/health")
 def health(response: Response):

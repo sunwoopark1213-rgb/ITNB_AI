@@ -1,5 +1,12 @@
 .env
 *.env
+*.pem
+*.key
+*.dump
+*.tar
 __pycache__/
+.pytest_cache/
 node_modules/
 .next/
+*.tsbuildinfo
+phase0_*

@@ -332,3 +332,74 @@ class Email(Base):
     @property
     def customer_name(self):
         return self.customer.name if self.customer else None
+
+
+
+class Approval(Base):
+    __tablename__ = "approvals"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'approved', 'rejected', 'cancelled')",
+            name="ck_approvals_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    content: Mapped[str] = mapped_column(Text)
+    amount: Mapped[int | None] = mapped_column(BigInteger)
+    status: Mapped[str] = mapped_column(String(10))
+    requester_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    approver_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    document_id: Mapped[int | None] = mapped_column(
+        ForeignKey("documents.id", ondelete="SET NULL")
+    )
+    document_hash: Mapped[str | None] = mapped_column(String(64))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    requester: Mapped["User | None"] = relationship(foreign_keys=[requester_id])
+    approver: Mapped["User | None"] = relationship(foreign_keys=[approver_id])
+    document: Mapped["Document | None"] = relationship()
+    events: Mapped[list["ApprovalEvent"]] = relationship(
+        cascade="all, delete-orphan", order_by="ApprovalEvent.id"
+    )
+
+    @property
+    def requester_name(self):
+        return self.requester.name if self.requester else None
+
+    @property
+    def approver_name(self):
+        return self.approver.name if self.approver else None
+
+    @property
+    def document_number(self):
+        return self.document.number if self.document else None
+
+
+class ApprovalEvent(Base):
+    __tablename__ = "approval_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    approval_id: Mapped[int] = mapped_column(
+        ForeignKey("approvals.id", ondelete="CASCADE")
+    )
+    actor_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    action: Mapped[str] = mapped_column(String(20))
+    comment: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    actor: Mapped["User | None"] = relationship()
+
+    @property
+    def actor_name(self):
+        return self.actor.name if self.actor else None

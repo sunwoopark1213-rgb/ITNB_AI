@@ -1,13 +1,14 @@
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth import audit, get_current_user, get_db, require_roles
 from app.models import Customer, Project, Task, User
+from app.notify import send_slack
 
 router = APIRouter(prefix="/api", tags=["work"])
 
@@ -249,15 +250,20 @@ def update_task(
     task_id: int,
     data: TaskIn,
     request: Request,
+    background: BackgroundTasks,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     task = find(db, Task, task_id)
     check_reference(db, Project, data.project_id, task.project_id)
     check_reference(db, User, data.assignee_id, task.assignee_id)
+    was_done = task.status == "done"
     for key, value in data.model_dump().items():
         setattr(task, key, value)
-    return save(db, task, TaskOut, "task", "update", request, user)
+    result = save(db, task, TaskOut, "task", "update", request, user)
+    if data.status == "done" and not was_done:
+        background.add_task(send_slack, f"[DEMO] 업무 #{task_id} 완료")
+    return result
 
 
 @router.delete("/tasks/{task_id}", status_code=204)

@@ -8,6 +8,7 @@ type Dashboard = {
   active_projects: number;
   open_tasks: number;
   overdue_tasks: number;
+  pending_approvals: number;
   today_events: {
     id: number;
     title: string;
@@ -37,6 +38,7 @@ function DashboardView() {
     { title: "진행 중 프로젝트", value: data.active_projects },
     { title: "미완료 업무", value: data.open_tasks },
     { title: "지연 업무", value: data.overdue_tasks },
+    { title: "내 결재 대기", value: data.pending_approvals },
   ];
 
   return (

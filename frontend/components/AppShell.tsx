@@ -18,8 +18,8 @@ const menus: { name: string; href?: string; adminOnly?: boolean }[] = [
   { name: "결재 관리" },
   { name: "AI 챗봇", href: "/chat" },
   { name: "AI 보고서·브리핑", href: "/reports" },
-  { name: "Slack 알림" },
-  { name: "관리자·보안 설정", adminOnly: true },
+  { name: "Slack 알림", href: "/slack" },
+  { name: "관리자·보안 설정", href: "/admin", adminOnly: true },
 ];
 
 const roleNames: Record<string, string> = {
