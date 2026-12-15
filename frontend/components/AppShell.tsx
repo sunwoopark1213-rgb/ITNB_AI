@@ -10,6 +10,7 @@ const menus: { name: string; href?: string; adminOnly?: boolean }[] = [
   { name: "대시보드", href: "/" },
   { name: "이메일 AI 관리", href: "/emails" },
   { name: "고객사 관리", href: "/customers" },
+  { name: "공급사·발주 분류", href: "/suppliers" },
   { name: "프로젝트 및 업무", href: "/work" },
   { name: "일정 관리", href: "/schedule" },
   { name: "견적·납품 문서", href: "/documents" },

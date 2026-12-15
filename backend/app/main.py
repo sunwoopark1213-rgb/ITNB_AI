@@ -18,6 +18,7 @@ from app.schedule import router as schedule_router
 from app.work import router as work_router
 from app.approvals import router as approvals_router
 from app.admin import router as admin_router
+from app.purchasing import router as purchasing_router
 
 app = FastAPI(title="ITNB Executive AI")
 
@@ -32,6 +33,7 @@ for router in (
     checks_router,
     emails_router,
     mail_ai_router,
+    purchasing_router,
     approvals_router,
     assistant_router,
     admin_router,
