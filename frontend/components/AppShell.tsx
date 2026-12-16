@@ -16,7 +16,7 @@ const menus: { name: string; href?: string; adminOnly?: boolean }[] = [
   { name: "견적·납품 문서", href: "/documents" },
   { name: "가격 및 VAT 검증", href: "/prices" },
   { name: "첨부·세금계산서", href: "/files" },
-  { name: "결재 관리" },
+  { name: "결재 관리", href: "/approvals" },
   { name: "AI 챗봇", href: "/chat" },
   { name: "AI 보고서·브리핑", href: "/reports" },
   { name: "Slack 알림", href: "/slack" },

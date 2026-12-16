@@ -11,6 +11,8 @@ from sqlalchemy import (
     BigInteger,
     Integer,
     UniqueConstraint,
+    Column,
+    Table,
     JSON,
     func,
     true,
@@ -430,3 +432,101 @@ class Category(Base):
     name: Mapped[str] = mapped_column(String(100))
     description: Mapped[str | None] = mapped_column(String(500))
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=true())
+
+
+
+purchase_order_categories = Table(
+    "purchase_order_categories",
+    Base.metadata,
+    Column(
+        "order_id",
+        ForeignKey("purchase_orders.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column(
+        "category_id",
+        ForeignKey("categories.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+)
+
+
+class PurchaseOrder(Base):
+    __tablename__ = "purchase_orders"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('draft', 'pending', 'ordered', 'awaiting_delivery', "
+            "'partial', 'delivered', 'cancelled')",
+            name="ck_purchase_orders_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    number: Mapped[str | None] = mapped_column(String(30), unique=True)
+    order_date: Mapped[date] = mapped_column(Date)
+    supplier_id: Mapped[int | None] = mapped_column(
+        ForeignKey("suppliers.id", ondelete="SET NULL")
+    )
+    supplier_name: Mapped[str] = mapped_column(String(200))
+    customer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("customers.id", ondelete="SET NULL")
+    )
+    project_id: Mapped[int | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL")
+    )
+    document_id: Mapped[int | None] = mapped_column(
+        ForeignKey("documents.id", ondelete="SET NULL")
+    )
+    tax_type: Mapped[str] = mapped_column(String(10))
+    status: Mapped[str] = mapped_column(String(20))
+    is_urgent: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    delivery_date: Mapped[date | None] = mapped_column(Date)
+    delivery_terms: Mapped[str | None] = mapped_column(String(500))
+    supply_amount: Mapped[int] = mapped_column(BigInteger)
+    vat_amount: Mapped[int] = mapped_column(BigInteger)
+    total_amount: Mapped[int] = mapped_column(BigInteger)
+    memo: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    items: Mapped[list["PurchaseOrderItem"]] = relationship(
+        cascade="all, delete-orphan", order_by="PurchaseOrderItem.id"
+    )
+    categories: Mapped[list["Category"]] = relationship(
+        secondary=purchase_order_categories, order_by="Category.id"
+    )
+    customer: Mapped["Customer | None"] = relationship()
+    project: Mapped["Project | None"] = relationship()
+    document: Mapped["Document | None"] = relationship()
+
+    @property
+    def customer_name(self):
+        return self.customer.name if self.customer else None
+
+    @property
+    def project_name(self):
+        return self.project.name if self.project else None
+
+    @property
+    def document_number(self):
+        return self.document.number if self.document else None
+
+
+class PurchaseOrderItem(Base):
+    __tablename__ = "purchase_order_items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(
+        ForeignKey("purchase_orders.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(200))
+    spec: Mapped[str | None] = mapped_column(String(200))
+    quantity: Mapped[int] = mapped_column(Integer)
+    unit_price: Mapped[int] = mapped_column(BigInteger)
+
+    @property
+    def amount(self):
+        return self.quantity * self.unit_price
