@@ -22,6 +22,7 @@ from app.purchasing import router as purchasing_router
 from app.orders import router as orders_router
 from app.templates_api import router as templates_router
 from app.generated import router as generated_router
+from app.deliveries import router as deliveries_router
 
 app = FastAPI(title="ITNB Executive AI")
 
@@ -41,6 +42,7 @@ for router in (
     templates_router,
     approvals_router,
     assistant_router,
+    deliveries_router,
     generated_router,
     admin_router,
     briefing_router,

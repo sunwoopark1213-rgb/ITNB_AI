@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import (
     Boolean,
@@ -22,6 +22,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
+KST = timezone(timedelta(hours=9))
 
 
 class User(Base):
@@ -656,3 +657,96 @@ class GeneratedDocument(Base):
     @property
     def creator_name(self):
         return self.creator.name if self.creator else None
+
+
+
+class Delivery(Base):
+    __tablename__ = "deliveries"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('scheduled', 'preparing', 'delivered', 'cancelled')",
+            name="ck_deliveries_status",
+        ),
+        CheckConstraint(
+            "inspection_status IN ('not_required', 'scheduled', 'in_progress', "
+            "'passed', 'failed', 'reinspect')",
+            name="ck_deliveries_inspection",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    customer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("customers.id", ondelete="SET NULL")
+    )
+    project_id: Mapped[int | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL")
+    )
+    purchase_order_id: Mapped[int | None] = mapped_column(
+        ForeignKey("purchase_orders.id", ondelete="SET NULL")
+    )
+    document_id: Mapped[int | None] = mapped_column(
+        ForeignKey("documents.id", ondelete="SET NULL")
+    )
+    scheduled_date: Mapped[date] = mapped_column(Date)
+    delivered_date: Mapped[date | None] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(12))
+    inspection_status: Mapped[str] = mapped_column(String(12))
+    inspection_scheduled_date: Mapped[date | None] = mapped_column(Date)
+    inspection_date: Mapped[date | None] = mapped_column(Date)
+    inspection_note: Mapped[str | None] = mapped_column(String(1000))
+    inspection_file_id: Mapped[int | None] = mapped_column(
+        ForeignKey("attachments.id", ondelete="SET NULL")
+    )
+    memo: Mapped[str | None] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=true())
+    created_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    customer: Mapped["Customer | None"] = relationship()
+    project: Mapped["Project | None"] = relationship()
+    purchase_order: Mapped["PurchaseOrder | None"] = relationship()
+    document: Mapped["Document | None"] = relationship()
+    inspection_file: Mapped["Attachment | None"] = relationship()
+
+    @property
+    def customer_name(self):
+        return self.customer.name if self.customer else None
+
+    @property
+    def project_name(self):
+        return self.project.name if self.project else None
+
+    @property
+    def purchase_order_number(self):
+        return self.purchase_order.number if self.purchase_order else None
+
+    @property
+    def document_number(self):
+        return self.document.number if self.document else None
+
+    @property
+    def inspection_file_name(self):
+        return self.inspection_file.filename if self.inspection_file else None
+
+    @property
+    def is_delayed(self):
+        return (
+            self.status in ("scheduled", "preparing")
+            and self.scheduled_date < datetime.now(KST).date()
+        )
+
+    @property
+    def inspection_overdue(self):
+        return (
+            self.status == "delivered"
+            and self.inspection_status in ("scheduled", "in_progress", "reinspect")
+            and self.inspection_scheduled_date is not None
+            and self.inspection_scheduled_date < datetime.now(KST).date()
+        )

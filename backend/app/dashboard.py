@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_user, get_db
-from app.models import Approval, Customer, Event, Project, Task, User
+from app.models import Approval, Customer, Delivery, Event, Project, Task, User
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 KST = timezone(timedelta(hours=9))
@@ -35,6 +35,10 @@ class Dashboard(BaseModel):
     open_tasks: int
     overdue_tasks: int
     pending_approvals: int
+    upcoming_deliveries: int
+    delayed_deliveries: int
+    pending_inspections: int
+    overdue_inspections: int
     today_events: list[TodayEvent]
     my_tasks: list[MyTask]
 
@@ -43,6 +47,38 @@ def count(db: Session, model, *conditions) -> int:
     return db.scalar(
         select(func.count()).select_from(model).where(model.is_active, *conditions)
     )
+
+
+def delivery_counts(db: Session, today) -> dict:
+    pending = ("scheduled", "preparing")
+    open_inspection = ("scheduled", "in_progress", "reinspect")
+
+    def number(*conditions):
+        return db.scalar(
+            select(func.count())
+            .select_from(Delivery)
+            .where(Delivery.is_active, *conditions)
+        )
+
+    return {
+        "upcoming_deliveries": number(
+            Delivery.status.in_(pending),
+            Delivery.scheduled_date >= today,
+            Delivery.scheduled_date <= today + timedelta(days=7),
+        ),
+        "delayed_deliveries": number(
+            Delivery.status.in_(pending), Delivery.scheduled_date < today
+        ),
+        "pending_inspections": number(
+            Delivery.status == "delivered",
+            Delivery.inspection_status.in_(open_inspection),
+        ),
+        "overdue_inspections": number(
+            Delivery.status == "delivered",
+            Delivery.inspection_status.in_(open_inspection),
+            Delivery.inspection_scheduled_date < today,
+        ),
+    }
 
 
 @router.get("", response_model=Dashboard)
@@ -78,4 +114,5 @@ def dashboard(
         overdue_tasks=count(db, Task, Task.status != "done", Task.due_date < today),
         today_events=[TodayEvent.model_validate(e) for e in events],
         my_tasks=[MyTask.model_validate(t) for t in tasks],
+        **delivery_counts(db, today),
     )

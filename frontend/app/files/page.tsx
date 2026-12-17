@@ -21,6 +21,7 @@ const categories: Record<string, string> = {
   quote: "견적서",
   delivery: "납품서",
   contract: "계약서",
+  inspection: "검수확인서",
   other: "기타",
 };
 const PAGE_SIZE = 20;

@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app import notify
 from app.auth import audit, get_current_user, get_db, require_roles
-from app.dashboard import KST, count
+from app.dashboard import KST, count, delivery_counts
 from app.models import Event, Project, Task, User
 
 router = APIRouter(prefix="/api/briefing", tags=["briefing"])
@@ -30,6 +30,7 @@ def build_briefing(db: Session) -> str:
         Event.start_at < start + timedelta(days=1),
         Event.end_at >= start,
     )
+    deliveries = delivery_counts(db, today)
     return "\n".join(
         [
             f"[DEMO] ITNB 일일 브리핑 ({today})",
@@ -37,6 +38,10 @@ def build_briefing(db: Session) -> str:
             f"진행 중 프로젝트: {count(db, Project, Project.status == 'active')}건",
             f"미완료 업무: {count(db, Task, Task.status != 'done')}건",
             f"지연 업무: {len(ids)}건" + (f" ({numbers})" if numbers else ""),
+            f"납품 예정(7일): {deliveries['upcoming_deliveries']}건",
+            f"납품 지연: {deliveries['delayed_deliveries']}건",
+            f"검수 대기: {deliveries['pending_inspections']}건 "
+            f"(지연 {deliveries['overdue_inspections']}건)",
         ]
     )
 

@@ -8,7 +8,17 @@ from sqlalchemy.orm import Session
 from app.auth import audit, get_current_user, get_db
 from app.dashboard import KST
 from app.emails import source_name
-from app.models import Approval, Customer, Document, Email, Event, Project, Task, User
+from app.models import (
+    Approval,
+    Customer,
+    Delivery,
+    Document,
+    Email,
+    Event,
+    Project,
+    Task,
+    User,
+)
 
 router = APIRouter(prefix="/api", tags=["assistant"])
 LIMIT = 10
@@ -71,6 +81,49 @@ def events(db, title, days):
     return section(
         db, title, query,
         lambda e: f"{e.start_at.astimezone(KST):%m/%d %H:%M} {e.title}",
+    )
+
+
+def deliveries(db):
+    today = datetime.now(KST).date()
+    pending = ("scheduled", "preparing")
+    open_inspection = ("scheduled", "in_progress", "reinspect")
+    base = (Delivery.is_active,)
+
+    delayed = (
+        select(Delivery)
+        .where(*base, Delivery.status.in_(pending), Delivery.scheduled_date < today)
+        .order_by(Delivery.scheduled_date)
+    )
+    upcoming = (
+        select(Delivery)
+        .where(
+            *base,
+            Delivery.status.in_(pending),
+            Delivery.scheduled_date >= today,
+            Delivery.scheduled_date <= today + timedelta(days=7),
+        )
+        .order_by(Delivery.scheduled_date)
+    )
+    waiting = (
+        select(Delivery)
+        .where(
+            *base,
+            Delivery.status == "delivered",
+            Delivery.inspection_status.in_(open_inspection),
+        )
+        .order_by(Delivery.inspection_scheduled_date.asc().nulls_last())
+    )
+
+    def line(d):
+        return f"{d.title} (예정 {d.scheduled_date}, 고객사 {d.customer_name or '없음'})"
+
+    return "\n\n".join(
+        [
+            section(db, "납품 지연", delayed, line),
+            section(db, "앞으로 7일 납품", upcoming, line),
+            section(db, "검수 대기", waiting, line),
+        ]
     )
 
 
@@ -150,6 +203,8 @@ def answer(db: Session, user: User, question: str) -> str:
         if "이번 주" in text or "이번주" in text:
             return events(db, "앞으로 7일 일정", 7)
         return events(db, "오늘 일정", 1)
+    if "납품" in text or "검수" in text:
+        return deliveries(db)
     if "프로젝트" in text:
         return projects(db)
     if "회신" in text or "메일" in text:

@@ -9,6 +9,10 @@ type Dashboard = {
   open_tasks: number;
   overdue_tasks: number;
   pending_approvals: number;
+  upcoming_deliveries: number;
+  delayed_deliveries: number;
+  pending_inspections: number;
+  overdue_inspections: number;
   today_events: {
     id: number;
     title: string;
@@ -39,6 +43,10 @@ function DashboardView() {
     { title: "미완료 업무", value: data.open_tasks },
     { title: "지연 업무", value: data.overdue_tasks },
     { title: "내 결재 대기", value: data.pending_approvals },
+    { title: "납품 예정 (7일)", value: data.upcoming_deliveries },
+    { title: "납품 지연", value: data.delayed_deliveries },
+    { title: "검수 대기", value: data.pending_inspections },
+    { title: "검수 지연", value: data.overdue_inspections },
   ];
 
   return (

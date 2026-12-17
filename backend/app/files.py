@@ -36,7 +36,7 @@ TYPES = {  # 확장자: (파일 앞부분, MIME)
     ".jpeg": (b"\xff\xd8\xff", "image/jpeg"),
     ".xlsx": (b"PK\x03\x04", XLSX),
 }
-Category = Literal["tax_invoice", "quote", "delivery", "contract", "other"]
+Category = Literal["tax_invoice", "quote", "delivery", "contract", "inspection", "other"]
 
 
 class AttachmentOut(BaseModel):

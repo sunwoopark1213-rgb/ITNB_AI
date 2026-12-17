@@ -4,7 +4,13 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import AppShell, { User } from "../../components/AppShell";
 
 type Group = { id: number; name: string; description: string | null };
-type Field = { label: string; required: boolean };
+type Field = {
+  label: string;
+  required: boolean;
+  target?: string | null;
+  type?: "text" | "number";
+  role?: "supply" | "vat" | "total" | null;
+};
 type Analysis = {
   kind: string;
   status: string;
@@ -76,35 +82,72 @@ function FieldsEditor({
   onSave: (fields: Field[]) => void;
 }) {
   const candidates = Array.from(new Set(version.analysis.labels.map((l) => l.text)));
+  const isExcel = version.analysis.kind === "xlsx";
   const [fields, setFields] = useState<Field[]>(
     version.fields ?? candidates.map((label) => ({ label, required: false })),
   );
   const [draft, setDraft] = useState("");
+  const change = (index: number, patch: Partial<Field>) =>
+    setFields(fields.map((f, i) => (i === index ? { ...f, ...patch } : f)));
 
   return (
     <div className="space-y-2">
       <p className="font-semibold">
         작성 항목 · {version.fields ? "사용자 확인됨" : "미확인 (후보 목록)"}
       </p>
+      <p className="text-slate-500">
+        {isExcel
+          ? "입력 위치는 '시트!칸'(예: 견적서!B3)으로 지정합니다. 비우면 항목 이름의 오른쪽 칸으로 추정하며, 작성 화면에서 '추정'으로 표시됩니다."
+          : "DOCX는 {{항목명}} 표시와 이름이 같은 항목만 채워집니다."}
+        {" "}공급가액·부가세·합계 역할을 지정하면 금액을 자동 계산합니다.
+      </p>
       {fields.map((field, index) => (
-        <div key={index} className="flex items-center gap-2">
+        <div key={index} className="flex flex-wrap items-center gap-2">
           <input
             value={field.label}
             disabled={!canEdit}
             maxLength={100}
-            onChange={(e) =>
-              setFields(fields.map((f, i) => (i === index ? { ...f, label: e.target.value } : f)))
-            }
-            className={inputStyle}
+            onChange={(e) => change(index, { label: e.target.value })}
+            className="w-40 rounded-lg border border-slate-300 bg-white px-3 py-1"
           />
+          {isExcel && (
+            <input
+              value={field.target ?? ""}
+              disabled={!canEdit}
+              maxLength={150}
+              placeholder="입력 위치 (선택)"
+              onChange={(e) => change(index, { target: e.target.value })}
+              className="w-40 rounded-lg border border-slate-300 bg-white px-3 py-1"
+            />
+          )}
+          <select
+            value={field.type ?? "text"}
+            disabled={!canEdit}
+            onChange={(e) => change(index, { type: e.target.value as "text" | "number" })}
+            className={buttonStyle}
+          >
+            <option value="text">글자</option>
+            <option value="number">숫자</option>
+          </select>
+          <select
+            value={field.role ?? ""}
+            disabled={!canEdit}
+            onChange={(e) =>
+              change(index, { role: (e.target.value || null) as Field["role"] })
+            }
+            className={buttonStyle}
+          >
+            <option value="">금액 역할 없음</option>
+            <option value="supply">공급가액</option>
+            <option value="vat">부가세</option>
+            <option value="total">합계</option>
+          </select>
           <label className="flex items-center gap-1 whitespace-nowrap">
             <input
               type="checkbox"
               checked={field.required}
               disabled={!canEdit}
-              onChange={(e) =>
-                setFields(fields.map((f, i) => (i === index ? { ...f, required: e.target.checked } : f)))
-              }
+              onChange={(e) => change(index, { required: e.target.checked })}
             />
             필수
           </label>
@@ -137,7 +180,17 @@ function FieldsEditor({
           <button
             className={buttonStyle}
             disabled={fields.some((f) => !f.label.trim())}
-            onClick={() => onSave(fields.map((f) => ({ ...f, label: f.label.trim() })))}
+            onClick={() =>
+              onSave(
+                fields.map((f) => ({
+                  label: f.label.trim(),
+                  required: f.required,
+                  target: f.target?.trim() || null,
+                  type: f.type ?? "text",
+                  role: f.role ?? null,
+                })),
+              )
+            }
           >
             항목 확인 저장
           </button>

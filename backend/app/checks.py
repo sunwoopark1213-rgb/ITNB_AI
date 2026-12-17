@@ -4,9 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from datetime import datetime
 
 from app.auth import get_current_user, get_db, require_roles
-from app.models import Attachment, Document, Product, PurchaseOrder, User
+from app.models import KST, Attachment, Delivery, Document, Product, PurchaseOrder, User
 from app.work import find, save
 from app.orders import amounts
 
@@ -261,4 +262,60 @@ def check_order(
             warn(f"{label}: 매입 단가가 견적 단가보다 높습니다.")
     for key in quote_items.keys() - used:
         warn(f"{key[0]}: 견적서 품목이 발주서에 없습니다.")
+    return result(issues)
+
+
+
+@router.get("/checks/deliveries/{delivery_id}", response_model=CheckResult)
+def check_delivery(
+    delivery_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    delivery = find(db, Delivery, delivery_id)
+    issues = []
+
+    def warn(message):
+        issues.append(Issue(level="warning", message=message))
+
+    if delivery.status == "cancelled":
+        warn("취소된 납품 건입니다.")
+    if delivery.is_delayed:
+        warn(f"납품 예정일({delivery.scheduled_date})이 지났습니다.")
+
+    document = delivery.document
+    if delivery.status == "delivered":
+        if document is None:
+            warn("필수 서류 누락: 납품서가 연결되지 않았습니다.")
+        if delivery.inspection_status == "scheduled":
+            warn("납품이 완료되었지만 검수가 시작되지 않았습니다.")
+        if delivery.inspection_overdue:
+            warn(f"검수 예정일({delivery.inspection_scheduled_date})이 지났습니다.")
+        if delivery.inspection_status == "passed" and delivery.inspection_file_id is None:
+            warn("필수 서류 누락: 검수확인서가 연결되지 않았습니다.")
+        if delivery.inspection_status == "failed":
+            warn("검수 불합격: 재검수 또는 조치가 필요합니다.")
+            if not delivery.inspection_note:
+                warn("불합격 사유가 입력되지 않았습니다.")
+        order = delivery.purchase_order
+        if order is not None and order.status not in ("partial", "delivered"):
+            warn("연결된 발주서가 납품 완료 상태가 아닙니다.")
+
+    if document is not None:
+        if document.status == "draft":
+            warn("연결된 납품서가 아직 발행되지 않았습니다.")
+        source = db.get(Document, document.source_id) if document.source_id else None
+        if source is not None:
+            if source.total_amount != document.total_amount:
+                warn(
+                    f"납품서 금액({document.total_amount:,}원)이 "
+                    f"견적서({source.total_amount:,}원)와 다릅니다."
+                )
+            quoted = {(i.name, i.spec or ""): i.quantity for i in source.items}
+            for item in document.items:
+                quantity = quoted.get((item.name, item.spec or ""))
+                if quantity is None:
+                    warn(f"{item.name}: 견적서에 없는 품목입니다.")
+                elif quantity != item.quantity:
+                    warn(f"{item.name}: 수량 {item.quantity:,}개 (견적서 {quantity:,}개)")
     return result(issues)
