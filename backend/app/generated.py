@@ -6,13 +6,14 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import files, template_fill
 from app.auth import audit, get_current_user, get_db
-from app.models import Customer, GeneratedDocument, Project, Template, User
+from app.emails import find_own
+from app.models import Customer, GeneratedDocument, Project, PurchaseOrder, Template, User
 from app.templates_api import MEDIA
 from app.work import check_reference, save
 
@@ -22,6 +23,7 @@ router = APIRouter(prefix="/api/generated", tags=["generated"])
 class ValuesIn(BaseModel):
     template_id: int
     values: dict[str, str] = Field(default_factory=dict)
+    items: list[dict[str, str]] = Field(default_factory=list, max_length=100)
     tax_type: Literal["taxable", "zero"] = "taxable"
 
     @field_validator("values")
@@ -33,6 +35,16 @@ class ValuesIn(BaseModel):
             raise ValueError("입력값이 너무 깁니다.")
         return values
 
+    @field_validator("items")
+    @classmethod
+    def check_items(cls, items):
+        for item in items:
+            if len(item) > 30 or any(
+                len(key) > 100 or len(value) > 2000 for key, value in item.items()
+            ):
+                raise ValueError("품목 입력값이 너무 깁니다.")
+        return items
+
 
 class SaveIn(ValuesIn):
     model_config = ConfigDict(str_strip_whitespace=True)
@@ -40,6 +52,14 @@ class SaveIn(ValuesIn):
     title: str = Field(min_length=1, max_length=200)
     customer_id: int | None = None
     project_id: int | None = None
+    source_type: Literal["order", "email"] | None = None
+    source_id: int | None = None
+
+    @model_validator(mode="after")
+    def check_source(self):
+        if (self.source_type is None) != (self.source_id is None):
+            raise ValueError("근거 자료 정보가 올바르지 않습니다.")
+        return self
 
 
 class PreviewOut(BaseModel):
@@ -47,6 +67,7 @@ class PreviewOut(BaseModel):
     version_no: int
     kind: str
     rows: list[dict]
+    item_rows: list[dict]
     issues: list[dict]
     can_save: bool
 
@@ -64,6 +85,10 @@ class GeneratedOut(BaseModel):
     status: str
     issues: list[dict]
     rows: list[dict]
+    item_rows: list[dict]
+    source_type: str | None
+    source_id: int | None
+    source_label: str | None
     creator_name: str | None
     created_at: datetime
 
@@ -84,12 +109,14 @@ def load_context(db: Session, template_id: int):
     return template, version, path.read_bytes()
 
 
-def make_plan(version, data, values, tax_type):
-    rows, issues = template_fill.build_plan(
-        version.kind, data, version.analysis, version.fields, values, tax_type
+def make_plan(version, data, values, items, tax_type):
+    rows, issues, item_rows = template_fill.build_plan(
+        version.kind, data, version.analysis, version.fields, values, items, tax_type
     )
-    warnings = template_fill.package_warnings(version.kind, data) if rows else []
-    return rows, warnings + issues
+    warnings = (
+        template_fill.package_warnings(version.kind, data) if (rows or item_rows) else []
+    )
+    return rows, warnings + issues, item_rows
 
 
 def has_error(issues):
@@ -103,14 +130,17 @@ def preview(
     db: Session = Depends(get_db),
 ):
     template, version, content = load_context(db, data.template_id)
-    rows, issues = make_plan(version, content, data.values, data.tax_type)
+    rows, issues, item_rows = make_plan(
+        version, content, data.values, data.items, data.tax_type
+    )
     return PreviewOut(
         template_name=template.name,
         version_no=version.version_no,
         kind=version.kind,
         rows=rows,
+        item_rows=item_rows,
         issues=issues,
-        can_save=bool(rows) and not has_error(issues),
+        can_save=bool(rows or item_rows) and not has_error(issues),
     )
 
 
@@ -124,14 +154,24 @@ def create(
     template, version, content = load_context(db, data.template_id)
     check_reference(db, Customer, data.customer_id)
     check_reference(db, Project, data.project_id)
-    rows, issues = make_plan(version, content, data.values, data.tax_type)
+    source_label = None
+    if data.source_type == "order":
+        order = db.get(PurchaseOrder, data.source_id)
+        if order is None:
+            raise HTTPException(status_code=422, detail="근거 발주서를 찾을 수 없습니다.")
+        source_label = order.number
+    elif data.source_type == "email":
+        source_label = find_own(db, data.source_id, user).subject[:200]
+    rows, issues, item_rows = make_plan(
+        version, content, data.values, data.items, data.tax_type
+    )
     errors = [item for item in issues if item["level"] == "error"]
-    if errors or not rows:
+    if errors or not (rows or item_rows):
         message = errors[0]["message"] if errors else "작성할 값이 없습니다."
         raise HTTPException(status_code=422, detail=message)
 
-    output = template_fill.fill(version.kind, content, rows)
-    issues += template_fill.verify(version.kind, output, rows)
+    output = template_fill.fill(version.kind, content, rows, item_rows, version.analysis)
+    issues += template_fill.verify(version.kind, output, rows, item_rows)
     safe_title = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", data.title).strip()[:100]
 
     directory = files.FILES_DIR / "generated"
@@ -153,10 +193,14 @@ def create(
             sha256=hashlib.sha256(output).hexdigest(),
             input_values=data.values,
             rows=rows,
+            item_rows=item_rows,
             issues=issues,
             status="unverified" if has_error(issues) else "verified",
             customer_id=data.customer_id,
             project_id=data.project_id,
+            source_type=data.source_type,
+            source_id=data.source_id,
+            source_label=source_label,
             created_by=user.id,
         )
         db.add(document)

@@ -165,3 +165,38 @@ def test_confirm_fields():
     fields = result.json()["fields"]
     assert fields[0]["label"] == "합계"
     assert fields[0]["required"] is True
+
+
+def test_analysis_handles_spaced_labels_and_item_tables():
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "발주서"
+    sheet["A3"], sheet["A4"], sheet["A5"] = "수 신", "납품 일자", "결제조건"
+    headers = ["NO.", "모델 번호", "상세 내역", "수량 Q'ty", "단가", "합계"]
+    for column, text in enumerate(headers, start=1):
+        sheet.cell(row=8, column=column, value=text)
+    sheet["A20"] = "공 급 가 액"
+    buffer = BytesIO()
+    book.save(buffer)
+
+    client = login("executive")
+    template = upload(client, make_group(client), buffer.getvalue()).json()
+    analysis = template["versions"][0]["analysis"]
+    labels = {item["text"]: item for item in analysis["labels"]}
+    assert {"수신", "납품 일자", "결제조건", "공급가액"} <= set(labels)
+    assert labels["수신"]["value_at"] == "발주서!B3"
+    table = analysis["item_tables"][0]
+    assert len(table["columns"]) == 6
+    assert table["data_rows"] == 11
+
+
+def test_reanalyze_keeps_confirmed_fields():
+    client = login("executive")
+    template = upload(client, make_group(client), xlsx_bytes("합계")).json()
+    version_id = template["versions"][0]["id"]
+    body = {"fields": [{"label": "합계", "required": True}]}
+    client.put(f"/api/templates/versions/{version_id}/fields", json=body)
+    result = client.post(f"/api/templates/versions/{version_id}/reanalyze")
+    assert result.status_code == 200
+    assert "cells" in result.json()["analysis"]
+    assert result.json()["fields"][0]["label"] == "합계"

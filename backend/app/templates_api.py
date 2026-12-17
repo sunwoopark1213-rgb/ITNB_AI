@@ -361,3 +361,16 @@ def download_version(
         path, media_type=MEDIA[version.kind], filename=version.filename,
         headers={"X-Content-Type-Options": "nosniff"},
     )
+
+
+@router.post("/templates/versions/{version_id}/reanalyze", response_model=VersionDetail)
+def reanalyze_version(
+    version_id: int, request: Request,
+    user: User = Depends(manager), db: Session = Depends(get_db),
+):
+    version = find_version(db, version_id)
+    path = files.FILES_DIR / "templates" / version.stored_name
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="파일이 없습니다.")
+    version.analysis = analyze(version.kind, path.read_bytes())
+    return save(db, version, VersionDetail, "template_version", "reanalyze", request, user)

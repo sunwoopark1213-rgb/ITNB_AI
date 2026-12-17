@@ -38,7 +38,7 @@ class ProductOut(BaseModel):
 
 
 class Issue(BaseModel):
-    level: Literal["error", "warning"]
+    level: Literal["error", "warning", "info"]
     message: str
 
 
@@ -48,7 +48,10 @@ class CheckResult(BaseModel):
 
 
 def result(issues):
-    return CheckResult(ok=not issues, issues=issues)
+    # 안내(info)만 있으면 이상 없음으로 봄
+    return CheckResult(
+        ok=all(issue.level == "info" for issue in issues), issues=issues
+    )
 
 
 def same_product(db: Session, data: ProductIn):
@@ -284,6 +287,25 @@ def check_delivery(
         warn(f"납품 예정일({delivery.scheduled_date})이 지났습니다.")
 
     document = delivery.document
+    if delivery.status in ("scheduled", "preparing"):
+        preparing = []
+        if document is None:
+            preparing.append("납품서")
+        if (
+            delivery.inspection_status != "not_required"
+            and delivery.inspection_file_id is None
+        ):
+            preparing.append("검수확인서")
+        if preparing:
+            issues.append(
+                Issue(
+                    level="info",
+                    message="납품 완료 전에 준비할 서류: "
+                    + ", ".join(preparing)
+                    + " (아직 연결되지 않았습니다.)",
+                )
+            )
+
     if delivery.status == "delivered":
         if document is None:
             warn("필수 서류 누락: 납품서가 연결되지 않았습니다.")
@@ -297,6 +319,13 @@ def check_delivery(
             warn("검수 불합격: 재검수 또는 조치가 필요합니다.")
             if not delivery.inspection_note:
                 warn("불합격 사유가 입력되지 않았습니다.")
+        if (
+            delivery.inspection_status in ("scheduled", "in_progress", "reinspect", "failed")
+            and delivery.inspection_file_id is None
+        ):
+            issues.append(
+                Issue(level="info", message="검수가 끝나면 검수확인서를 연결해야 합니다.")
+            )
         order = delivery.purchase_order
         if order is not None and order.status not in ("partial", "delivered"):
             warn("연결된 발주서가 납품 완료 상태가 아닙니다.")

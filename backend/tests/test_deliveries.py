@@ -174,3 +174,12 @@ def test_chatbot_lists_delayed_delivery():
     create(client, title="늦은 납품")
     answer = client.post("/api/chat", json={"question": "납품 현황"}).json()["text"]
     assert "늦은 납품" in answer
+
+
+def test_pre_delivery_notice_is_info_only():
+    client = login()
+    delivery = create(client, scheduled_date="2999-01-01")
+    result, texts = messages(client, delivery["id"])
+    assert result["ok"] is True
+    assert {item["level"] for item in result["issues"]} == {"info"}
+    assert any("납품서" in text and "검수확인서" in text for text in texts)

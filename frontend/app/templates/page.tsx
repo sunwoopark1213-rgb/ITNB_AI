@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
 import AppShell, { User } from "../../components/AppShell";
 
 type Group = { id: number; name: string; description: string | null };
@@ -14,8 +15,22 @@ type Field = {
 type Analysis = {
   kind: string;
   status: string;
+  error?: string;
   warnings: string[];
-  labels: { where: string; text: string }[];
+  labels: { where: string; text: string; value_at?: string | null }[];
+  cells?: { where: string; text: string; value_at?: string | null }[];
+  item_tables?: {
+    sheet: string;
+    header_row: number;
+    columns: { text: string; cell: string }[];
+    data_rows: number;
+  }[];
+  item_placeholders?: {
+    sheet: string;
+    row: number;
+    capacity: number;
+    columns: { name: string; cell: string }[];
+  }[];
   sheets?: { name: string; rows: number; columns: number; merged?: number; formulas?: number }[];
   tables?: { rows: number; columns: number }[];
   placeholders?: string[];
@@ -81,14 +96,24 @@ function FieldsEditor({
   canEdit: boolean;
   onSave: (fields: Field[]) => void;
 }) {
-  const candidates = Array.from(new Set(version.analysis.labels.map((l) => l.text)));
   const isExcel = version.analysis.kind === "xlsx";
+  const candidates = new Map<string, string | null>();
+  for (const item of version.analysis.labels) {
+    if (!candidates.has(item.text)) candidates.set(item.text, item.value_at ?? null);
+  }
   const [fields, setFields] = useState<Field[]>(
-    version.fields ?? candidates.map((label) => ({ label, required: false })),
+    version.fields ??
+      Array.from(candidates, ([label, valueAt]) => ({
+        label,
+        required: false,
+        target: isExcel ? valueAt : null,
+      })),
   );
   const [draft, setDraft] = useState("");
   const change = (index: number, patch: Partial<Field>) =>
     setFields(fields.map((f, i) => (i === index ? { ...f, ...patch } : f)));
+  const used = new Set(fields.map((f) => f.label));
+  const extra = (version.analysis.cells ?? []).filter((c) => !used.has(c.text));
 
   return (
     <div className="space-y-2">
@@ -97,7 +122,7 @@ function FieldsEditor({
       </p>
       <p className="text-slate-500">
         {isExcel
-          ? "입력 위치는 '시트!칸'(예: 견적서!B3)으로 지정합니다. 비우면 항목 이름의 오른쪽 칸으로 추정하며, 작성 화면에서 '추정'으로 표시됩니다."
+          ? "입력 위치는 '시트!칸'(예: 발주서!B3)입니다. 자동으로 찾은 위치를 확인하고 틀리면 고치세요."
           : "DOCX는 {{항목명}} 표시와 이름이 같은 항목만 채워집니다."}
         {" "}공급가액·부가세·합계 역할을 지정하면 금액을 자동 계산합니다.
       </p>
@@ -115,7 +140,7 @@ function FieldsEditor({
               value={field.target ?? ""}
               disabled={!canEdit}
               maxLength={150}
-              placeholder="입력 위치 (선택)"
+              placeholder="입력 위치"
               onChange={(e) => change(index, { target: e.target.value })}
               className="w-40 rounded-lg border border-slate-300 bg-white px-3 py-1"
             />
@@ -132,9 +157,7 @@ function FieldsEditor({
           <select
             value={field.role ?? ""}
             disabled={!canEdit}
-            onChange={(e) =>
-              change(index, { role: (e.target.value || null) as Field["role"] })
-            }
+            onChange={(e) => change(index, { role: (e.target.value || null) as Field["role"] })}
             className={buttonStyle}
           >
             <option value="">금액 역할 없음</option>
@@ -160,6 +183,26 @@ function FieldsEditor({
       ))}
       {canEdit && (
         <div className="flex flex-wrap gap-2">
+          <select
+            value=""
+            onChange={(e) => {
+              const cell = extra.find((c) => c.where === e.target.value);
+              if (cell) {
+                setFields([
+                  ...fields,
+                  { label: cell.text, required: false, target: isExcel ? (cell.value_at ?? null) : null },
+                ]);
+              }
+            }}
+            className={buttonStyle}
+          >
+            <option value="">모든 글자 칸에서 추가 ({extra.length})</option>
+            {extra.map((c) => (
+              <option key={c.where} value={c.where}>
+                {c.where} · {c.text}
+              </option>
+            ))}
+          </select>
           <input
             value={draft}
             maxLength={100}
@@ -179,8 +222,11 @@ function FieldsEditor({
           </button>
           <button
             className={buttonStyle}
-            disabled={fields.some((f) => !f.label.trim())}
-            onClick={() =>
+            onClick={() => {
+              if (fields.some((f) => !f.label.trim())) {
+                toast.error("이름이 비어 있는 항목이 있습니다.");
+                return;
+              }
               onSave(
                 fields.map((f) => ({
                   label: f.label.trim(),
@@ -189,8 +235,8 @@ function FieldsEditor({
                   type: f.type ?? "text",
                   role: f.role ?? null,
                 })),
-              )
-            }
+              );
+            }}
           >
             항목 확인 저장
           </button>
@@ -320,6 +366,13 @@ function Templates({ user }: { user: User }) {
       setMessage("항목을 저장했습니다.");
     });
 
+  const reanalyze = (target: Version) =>
+    run(async () => {
+      await api(`/api/templates/versions/${target.id}/reanalyze`, { method: "POST" });
+      setDetail(await api(`/api/templates/${detail!.id}`));
+      toast.success("다시 분석했습니다. 아래 작성 항목을 확인하세요.");
+    });
+
   const current = detail?.versions.find((v) => v.is_current);
   const dateText = (value: string) => new Date(value).toLocaleString("ko-KR");
 
@@ -444,19 +497,68 @@ function Templates({ user }: { user: User }) {
           )}
 
           <div className="space-y-1">
-            <p className="font-semibold">분석 결과 (v{current.version_no}, {current.analysis.kind})</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-semibold">
+                분석 결과 (v{current.version_no}, {current.analysis.kind},{" "}
+                {current.analysis.status === "ok" ? "분석 완료" : "분석 실패"})
+              </p>
+              {canManage && (
+                <button disabled={busy} onClick={() => reanalyze(current)} className={buttonStyle}>
+                  다시 분석
+                </button>
+              )}
+            </div>
+            {current.analysis.status !== "ok" && (
+              <p className="text-red-600">오류 종류: {current.analysis.error ?? "알 수 없음"}</p>
+            )}
             {current.analysis.warnings.map((w) => (<p key={w} className="text-amber-700">{w}</p>))}
             {current.analysis.sheets && (
-              <p>시트: {current.analysis.sheets.map((s) => `${s.name}(${s.rows}행×${s.columns}열${s.merged ? `, 병합 ${s.merged}` : ""}${s.formulas ? `, 수식 ${s.formulas}` : ""})`).join(", ")}</p>
+              <p>
+                시트:{" "}
+                {current.analysis.sheets
+                  .map((s) => `${s.name}(${s.rows}행×${s.columns}열${s.merged ? `, 병합 ${s.merged}` : ""}${s.formulas ? `, 수식 ${s.formulas}` : ""})`)
+                  .join(", ")}
+              </p>
             )}
+            {current.analysis.item_tables && current.analysis.item_tables.length > 0 && (
+              <div>
+                <p className="font-semibold">찾은 품목표 (행 채우기는 다음 단계에서 지원)</p>
+                {current.analysis.item_tables.map((t) => (
+                  <p key={`${t.sheet}${t.header_row}`} className="text-slate-600">
+                    {t.sheet} {t.header_row}행 · 열: {t.columns.map((c) => c.text).join(" / ")} · 빈 행 {t.data_rows}개
+                  </p>
+                ))}
+              </div>
+            )}
+            {current.analysis.item_placeholders?.map((t) => (
+              <p key={`${t.sheet}${t.row}`} className="text-slate-600">
+                품목표 표시: {t.sheet} {t.row}행부터 최대 {t.capacity}줄 · 열:{" "}
+                {t.columns.map((c) => c.name).join(" / ")}
+              </p>
+            ))}
             {current.analysis.tables && <p>표: {current.analysis.tables.length}개</p>}
-            {current.analysis.pages !== undefined && <p>쪽수: {current.analysis.pages} · 입력 필드: {current.analysis.form_fields ?? 0}개</p>}
+            {current.analysis.pages !== undefined && (
+              <p>쪽수: {current.analysis.pages} · 입력 필드: {current.analysis.form_fields ?? 0}개</p>
+            )}
             {current.analysis.placeholders && current.analysis.placeholders.length > 0 && (
               <p>치환 표시: {current.analysis.placeholders.map((p) => `{{${p}}}`).join(", ")}</p>
             )}
             <p className="text-slate-500">
-              항목 후보: {current.analysis.labels.map((l) => l.text).join(", ") || "없음"}
+              항목 후보 {current.analysis.labels.length}개:{" "}
+              {current.analysis.labels.map((l) => l.text).join(", ") || "없음"}
             </p>
+            <details>
+              <summary className="cursor-pointer text-slate-600">
+                양식에서 읽은 모든 글자 칸 ({current.analysis.cells?.length ?? 0}개)
+              </summary>
+              <ul className="mt-1 grid gap-x-4 sm:grid-cols-2">
+                {(current.analysis.cells ?? []).map((c) => (
+                  <li key={c.where} className="text-slate-600">
+                    {c.where} · {c.text}
+                  </li>
+                ))}
+              </ul>
+            </details>
           </div>
 
           <FieldsEditor key={current.id} version={current} canEdit={canManage} onSave={(fields) => saveFields(current, fields)} />

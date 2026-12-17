@@ -51,7 +51,7 @@ def logged_in_client(role="executive"):
 
 def test_sync_twice():
     client = logged_in_client()
-    assert client.post("/api/emails/sync").json() == {"new": 4, "failed": 0}
+    assert client.post("/api/emails/sync").json() == {"new": 5, "failed": 0}
     assert client.post("/api/emails/sync").json() == {"new": 0, "failed": 0}
 
 

@@ -128,6 +128,13 @@ def fetch_demo(known: set) -> list:
             "첨부한 품목표를 확인해 주세요.",
             "품목,수량\nA,10\n",
         ),
+        "demo-5": (
+            "DEMO 구매 <buy@demo.example>",
+            "[DEMO] 발주서 작성 요청",
+            "수신: DEMO상사\n부서: 구매팀\n담당자: 홍길동\n전화번호: 010-0000-0000\n"
+            "납품일자: 2026년 12월 28일\n납품장소: DEMO 물류센터\n결제조건: 월말 현금\n\n"
+            "품목\n- 서버 모델 A x 2개\n- 스위치 B x 5EA\n",
+        ),
     }
     return [
         (uid, demo_message(*sample))

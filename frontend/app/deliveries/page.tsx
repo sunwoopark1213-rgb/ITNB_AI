@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import AppShell, { User } from "../../components/AppShell";
+import { toast } from "sonner";
 
 type Delivery = {
   id: number;
@@ -27,7 +28,7 @@ type Delivery = {
   is_delayed: boolean;
   inspection_overdue: boolean;
 };
-type Issue = { level: "error" | "warning"; message: string };
+type Issue = { level: "error" | "warning" | "info"; message: string };
 type Named = {
   id: number;
   name?: string;
@@ -162,12 +163,11 @@ function Deliveries({ user }: { user: User }) {
   const refresh = () => setVersion((v) => v + 1);
 
   async function run(action: () => Promise<void>) {
-    setMessage("");
     setBusy(true);
     try {
       await action();
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "처리하지 못했습니다.");
+    } catch {
+      // 서버 오류는 토스트로 이미 안내됨
     } finally {
       setBusy(false);
     }
@@ -220,9 +220,17 @@ function Deliveries({ user }: { user: User }) {
   const deliver = (item: Delivery) =>
     run(async () => {
       const date = window.prompt("납품 완료일 (YYYY-MM-DD)", localDate());
-      if (!date) return;
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("날짜 형식을 확인하세요.");
+      if (date === null) return;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        toast.error("납품 완료일 형식이 올바르지 않습니다. 예: 2026-12-16");
+        return;
+      }
+      if (date > localDate()) {
+        toast.error("납품 완료일에는 미래 날짜를 입력할 수 없습니다.");
+        return;
+      }
       await api(`/api/deliveries/${item.id}/deliver`, post({ delivered_date: date }));
+      toast.success("납품 완료로 기록했습니다.");
       refresh();
     });
 
@@ -247,6 +255,16 @@ function Deliveries({ user }: { user: User }) {
   function submitInspection(event: FormEvent) {
     event.preventDefault();
     if (!inspecting) return;
+    if (!inspection.status) {
+      toast.error("검수 상태를 선택하세요.");
+      return;
+    }
+    const needsDate = inspection.status === "passed" || inspection.status === "failed";
+    if (needsDate && !inspection.date) {
+      toast.error("검수일을 입력하세요. 합격·불합격은 검수일이 필요합니다.");
+      return;
+    }
+    const hasFile = Boolean(inspection.file_id) || inspecting.inspection_file_id !== null;
     run(async () => {
       await api(
         `/api/deliveries/${inspecting.id}/inspection`,
@@ -257,6 +275,10 @@ function Deliveries({ user }: { user: User }) {
           file_id: inspection.file_id ? Number(inspection.file_id) : null,
         }),
       );
+      toast.success("검수 결과를 기록했습니다.");
+      if (inspection.status === "passed" && !hasFile) {
+        toast.warning("검수확인서 파일이 아직 연결되지 않았습니다. '서류 점검'에서 누락으로 표시됩니다.");
+      }
       setInspecting(null);
       refresh();
     });
@@ -278,7 +300,6 @@ function Deliveries({ user }: { user: User }) {
 
   return (
     <>
-      {message && <p className="text-sm text-red-600">{message}</p>}
 
       <form onSubmit={handleSubmit} className="grid gap-3 rounded-2xl bg-white p-5 text-sm shadow-sm sm:grid-cols-2 xl:grid-cols-3">
         {editing && <p className="font-semibold sm:col-span-2 xl:col-span-3">수정 중: {editing.title}</p>}
@@ -386,18 +407,25 @@ function Deliveries({ user }: { user: User }) {
           </div>
 
           {checked?.id === item.id && (
-            <div>
-              {checked.ok ? (
-                <p className="text-green-700">이상이 없습니다.</p>
-              ) : (
-                <ul className="space-y-1">
-                  {checked.issues.map((issue, i) => (
-                    <li key={i} className={issue.level === "error" ? "text-red-600" : "text-amber-700"}>
-                      [{issue.level === "error" ? "오류" : "확인"}] {issue.message}
-                    </li>
-                  ))}
-                </ul>
-              )}
+            <div className="space-y-1">
+              {checked.ok && <p className="text-green-700">누락·오류는 없습니다.</p>}
+              <ul className="space-y-1">
+                {checked.issues.map((issue, i) => (
+                  <li
+                    key={i}
+                    className={
+                      issue.level === "error"
+                        ? "text-red-600"
+                        : issue.level === "info"
+                          ? "text-blue-700"
+                          : "text-amber-700"
+                    }
+                  >
+                    [{issue.level === "error" ? "오류" : issue.level === "info" ? "안내" : "확인"}]{" "}
+                    {issue.message}
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 

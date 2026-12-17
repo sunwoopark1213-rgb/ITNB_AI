@@ -638,6 +638,10 @@ class GeneratedDocument(Base):
     sha256: Mapped[str] = mapped_column(String(64))
     input_values: Mapped[dict] = mapped_column(JSON)
     rows: Mapped[list] = mapped_column(JSON)
+    item_rows: Mapped[list] = mapped_column(JSON, server_default=text("'[]'::json"))
+    source_type: Mapped[str | None] = mapped_column(String(10))
+    source_id: Mapped[int | None] = mapped_column()
+    source_label: Mapped[str | None] = mapped_column(String(200))
     issues: Mapped[list] = mapped_column(JSON)
     status: Mapped[str] = mapped_column(String(12))
     customer_id: Mapped[int | None] = mapped_column(
@@ -750,3 +754,131 @@ class Delivery(Base):
             and self.inspection_scheduled_date is not None
             and self.inspection_scheduled_date < datetime.now(KST).date()
         )
+
+
+
+class Settlement(Base):
+    __tablename__ = "settlements"
+    __table_args__ = (
+        CheckConstraint("kind IN ('receivable', 'payable')", name="ck_settlements_kind"),
+        CheckConstraint("status IN ('open', 'cancelled')", name="ck_settlements_status"),
+        CheckConstraint("amount > 0", name="ck_settlements_amount"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(12))
+    title: Mapped[str] = mapped_column(String(200))
+    customer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("customers.id", ondelete="SET NULL")
+    )
+    supplier_id: Mapped[int | None] = mapped_column(
+        ForeignKey("suppliers.id", ondelete="SET NULL")
+    )
+    counterparty_name: Mapped[str] = mapped_column(String(200))
+    document_id: Mapped[int | None] = mapped_column(
+        ForeignKey("documents.id", ondelete="SET NULL")
+    )
+    purchase_order_id: Mapped[int | None] = mapped_column(
+        ForeignKey("purchase_orders.id", ondelete="SET NULL")
+    )
+    invoice_file_id: Mapped[int | None] = mapped_column(
+        ForeignKey("attachments.id", ondelete="SET NULL")
+    )
+    amount: Mapped[int] = mapped_column(BigInteger)
+    due_date: Mapped[date | None] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(10))
+    memo: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    document: Mapped["Document | None"] = relationship()
+    purchase_order: Mapped["PurchaseOrder | None"] = relationship()
+    invoice_file: Mapped["Attachment | None"] = relationship()
+    entries: Mapped[list["Transaction"]] = relationship(
+        back_populates="settlement", order_by="Transaction.id"
+    )
+
+    @property
+    def transactions(self):
+        return [t for t in self.entries if t.is_active]
+
+    @property
+    def paid_amount(self):
+        return sum(t.amount for t in self.entries if t.is_active)
+
+    @property
+    def outstanding(self):
+        return max(self.amount - self.paid_amount, 0)
+
+    @property
+    def state(self):
+        if self.status == "cancelled":
+            return "cancelled"
+        paid = self.paid_amount
+        if paid >= self.amount:
+            return "paid"
+        return "partial" if paid > 0 else "unpaid"
+
+    @property
+    def is_overdue(self):
+        return (
+            self.status == "open"
+            and self.due_date is not None
+            and self.due_date < datetime.now(KST).date()
+            and self.paid_amount < self.amount
+        )
+
+    @property
+    def document_number(self):
+        return self.document.number if self.document else None
+
+    @property
+    def purchase_order_number(self):
+        return self.purchase_order.number if self.purchase_order else None
+
+    @property
+    def invoice_file_name(self):
+        return self.invoice_file.filename if self.invoice_file else None
+
+
+class Transaction(Base):
+    __tablename__ = "transactions"
+    __table_args__ = (
+        CheckConstraint(
+            "direction IN ('deposit', 'withdrawal')", name="ck_transactions_direction"
+        ),
+        CheckConstraint("amount > 0", name="ck_transactions_amount"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tx_date: Mapped[date] = mapped_column(Date)
+    direction: Mapped[str] = mapped_column(String(12))
+    amount: Mapped[int] = mapped_column(BigInteger)
+    counterparty: Mapped[str] = mapped_column(String(200))
+    settlement_id: Mapped[int | None] = mapped_column(
+        ForeignKey("settlements.id", ondelete="SET NULL"), index=True
+    )
+    evidence_file_id: Mapped[int | None] = mapped_column(
+        ForeignKey("attachments.id", ondelete="SET NULL")
+    )
+    memo: Mapped[str | None] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=true())
+    created_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    settlement: Mapped["Settlement | None"] = relationship(back_populates="entries")
+    evidence_file: Mapped["Attachment | None"] = relationship()
+
+    @property
+    def settlement_title(self):
+        return self.settlement.title if self.settlement else None
+
+    @property
+    def evidence_file_name(self):
+        return self.evidence_file.filename if self.evidence_file else None

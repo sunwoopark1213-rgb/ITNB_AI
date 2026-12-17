@@ -185,3 +185,107 @@ def test_access_control():
     assert first.get(url).status_code == 200
     assert second.get(url).status_code == 404
     assert boss.get(url).status_code == 200
+
+
+
+SCALARS = [
+    {"label": "수신", "required": True},
+    {"label": "납품일자"},
+    {"label": "공급가액", "role": "supply"},
+    {"label": "부가세", "role": "vat"},
+    {"label": "합계", "role": "total"},
+]
+
+
+def order_form():
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "발주서"
+    sheet["A1"] = "{{수신}} 귀중"
+    sheet["B2"] = "{{납품일자}}"
+    sheet["B3"] = "{{공급가액}}"
+    sheet["B4"] = "{{부가세}}"
+    sheet["B5"] = "{{합계}}"
+    for column, name in enumerate(["NO", "모델번호", "수량", "단가", "합계"], start=1):
+        sheet.cell(row=8, column=column, value="{{품목." + name + "}}")
+    sheet["A11"] = "합 계"
+    buffer = BytesIO()
+    book.save(buffer)
+    return buffer.getvalue()
+
+
+def order_template(client):
+    return upload(client, order_form(), "발주서.xlsx", SCALARS)
+
+
+def preview_order(client, template_id, values, items):
+    body = {"template_id": template_id, "values": values, "items": items}
+    return body, client.post("/api/generated/preview", json=body).json()
+
+
+def test_placeholder_form_with_item_rows():
+    boss = login("boss", "executive")
+    template_id = order_template(boss)
+    version = boss.get(f"/api/templates/{template_id}").json()["versions"][0]
+    assert version["analysis"]["item_placeholders"][0]["capacity"] == 3
+
+    items = [
+        {"모델번호": "A-1", "수량": "2", "단가": "1,000"},
+        {"모델번호": "B-2", "수량": "1", "단가": "500"},
+    ]
+    values = {"수신": "DEMO상사", "납품일자": "2026-12-20"}
+    body, preview = preview_order(boss, template_id, values, items)
+    assert preview["can_save"] is True
+
+    saved = boss.post("/api/generated", json={**body, "title": "발주서"})
+    assert saved.status_code == 201
+    assert saved.json()["status"] == "verified"
+    download = boss.get(f"/api/generated/{saved.json()['id']}/download")
+    sheet = load_workbook(BytesIO(download.content)).active
+    assert sheet["A1"].value == "DEMO상사 귀중"
+    assert sheet["B2"].value == "2026-12-20"
+    assert (sheet["B3"].value, sheet["B4"].value, sheet["B5"].value) == (2500, 250, 2750)
+    assert [sheet["A8"].value, sheet["A9"].value] == [1, 2]
+    assert [sheet[c].value for c in ("B8", "C8", "D8", "E8")] == ["A-1", 2, 1000, 2000]
+    assert sheet["E9"].value == 500
+    assert sheet["A10"].value is None
+
+
+def test_too_many_items_block_save():
+    boss = login("boss", "executive")
+    items = [{"모델번호": f"M{i}", "수량": "1", "단가": "100"} for i in range(4)]
+    _, result = preview_order(boss, order_template(boss), {"수신": "A"}, items)
+    assert result["can_save"] is False
+    assert any("줄" in item["message"] for item in result["issues"])
+
+
+def test_blank_optional_placeholder_is_cleared():
+    boss = login("boss", "executive")
+    template_id = order_template(boss)
+    items = [{"모델번호": "A", "수량": "1", "단가": "100"}]
+    body, _ = preview_order(boss, template_id, {"수신": "A"}, items)
+    saved = boss.post("/api/generated", json={**body, "title": "x"}).json()
+    download = boss.get(f"/api/generated/{saved['id']}/download")
+    sheet = load_workbook(BytesIO(download.content)).active
+    assert sheet["B2"].value is None
+    assert all(
+        "{{" not in str(cell.value)
+        for row in sheet.iter_rows()
+        for cell in row
+        if cell.value is not None
+    )
+
+
+def test_wrong_item_amount_is_flagged():
+    boss = login("boss", "executive")
+    items = [{"모델번호": "A", "수량": "2", "단가": "1000", "합계": "1"}]
+    _, result = preview_order(boss, order_template(boss), {"수신": "A"}, items)
+    assert result["can_save"] is False
+    assert any("2,000원" in item["message"] for item in result["issues"])
+
+
+def test_items_are_required_when_form_has_item_table():
+    boss = login("boss", "executive")
+    _, result = preview_order(boss, order_template(boss), {"수신": "A"}, [])
+    assert result["can_save"] is False
+    assert any("품목" in item["message"] for item in result["issues"])
