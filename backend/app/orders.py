@@ -5,6 +5,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from fastapi import Response
+from app.documents import SUPPLIER
+from app.order_output import build_order_excel, build_order_pdf
 
 from app.auth import get_current_user, get_db
 from app.dashboard import KST
@@ -388,3 +391,36 @@ def change_status(
         raise HTTPException(status_code=422, detail="단가가 0인 품목이 있습니다.")
     order.status = data.status
     return save(db, order, OrderOut, "purchase_order", "status", request, user)
+
+
+
+def download(order_id, db, build, media_type, extension):
+    order = db.get(PurchaseOrder, order_id)
+    if order is None:
+        raise HTTPException(status_code=404, detail="발주서를 찾을 수 없습니다.")
+    return Response(
+        content=build(order, SUPPLIER),
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{order.number}.{extension}"'
+        },
+    )
+
+
+@router.get("/{order_id}/excel")
+def download_excel(
+    order_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    return download(order_id, db, build_order_excel, xlsx, "xlsx")
+
+
+@router.get("/{order_id}/pdf")
+def download_pdf(
+    order_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return download(order_id, db, build_order_pdf, "application/pdf", "pdf")

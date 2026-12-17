@@ -8,7 +8,7 @@ type Result = {
   ok: boolean;
   issues: { level: "error" | "warning"; message: string }[];
 };
-type Target = "documents" | "files";
+type Target = "documents" | "files" | "orders";
 
 const fields: Field[] = [
   { key: "name", label: "품명", type: "text", required: true, max: 200, table: true },
@@ -29,10 +29,12 @@ function Verify() {
     setSelected("");
     setResult(null);
     setOptions([]);
-    const url =
-      target === "documents"
-        ? "/api/documents?limit=100"
-        : "/api/files?category=tax_invoice&limit=100";
+    const urls: Record<Target, string> = {
+      documents: "/api/documents?limit=100",
+      files: "/api/files?category=tax_invoice&limit=100",
+      orders: "/api/purchase-orders?limit=100",
+    };
+    const url = urls[target];
     fetch(url, { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) throw new Error("load failed");
@@ -81,6 +83,7 @@ function Verify() {
         >
           <option value="documents">견적·납품 문서</option>
           <option value="files">세금계산서</option>
+          <option value="orders">발주서 (견적서 대조)</option>
         </select>
         <select
           value={selected}

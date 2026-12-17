@@ -14,6 +14,8 @@ from sqlalchemy import (
     Column,
     Table,
     JSON,
+    Index,
+    text,
     func,
     true,
 )
@@ -530,3 +532,127 @@ class PurchaseOrderItem(Base):
     @property
     def amount(self):
         return self.quantity * self.unit_price
+
+
+
+class TemplateGroup(Base):
+    __tablename__ = "template_groups"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+    description: Mapped[str | None] = mapped_column(String(500))
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=true())
+
+
+class Template(Base):
+    __tablename__ = "templates"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    group_id: Mapped[int] = mapped_column(ForeignKey("template_groups.id"))
+    doc_type: Mapped[str] = mapped_column(String(50))
+    description: Mapped[str | None] = mapped_column(String(1000))
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=true())
+    created_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    group: Mapped["TemplateGroup"] = relationship()
+    versions: Mapped[list["TemplateVersion"]] = relationship(
+        cascade="all, delete-orphan", order_by="TemplateVersion.version_no"
+    )
+
+    @property
+    def group_name(self):
+        return self.group.name
+
+    @property
+    def current_version(self):
+        return next((v for v in self.versions if v.is_current), None)
+
+
+class TemplateVersion(Base):
+    __tablename__ = "template_versions"
+    __table_args__ = (
+        UniqueConstraint("template_id", "version_no", name="uq_template_version_no"),
+        Index(
+            "uq_template_current",
+            "template_id",
+            unique=True,
+            postgresql_where=text("is_current"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    template_id: Mapped[int] = mapped_column(
+        ForeignKey("templates.id", ondelete="CASCADE")
+    )
+    version_no: Mapped[int] = mapped_column(Integer)
+    filename: Mapped[str] = mapped_column(String(200))
+    stored_name: Mapped[str] = mapped_column(String(32), unique=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    size: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))
+    analysis: Mapped[dict] = mapped_column(JSON)
+    fields: Mapped[list | None] = mapped_column(JSON)
+    change_summary: Mapped[list | None] = mapped_column(JSON)
+    note: Mapped[str | None] = mapped_column(String(500))
+    is_current: Mapped[bool] = mapped_column(Boolean)
+    uploaded_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+
+class GeneratedDocument(Base):
+    __tablename__ = "generated_documents"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('verified', 'unverified')", name="ck_generated_status"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    template_id: Mapped[int | None] = mapped_column(
+        ForeignKey("templates.id", ondelete="SET NULL")
+    )
+    template_version_id: Mapped[int | None] = mapped_column(
+        ForeignKey("template_versions.id", ondelete="SET NULL")
+    )
+    template_name: Mapped[str] = mapped_column(String(200))
+    version_no: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(10))
+    filename: Mapped[str] = mapped_column(String(200))
+    stored_name: Mapped[str] = mapped_column(String(32), unique=True)
+    size: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))
+    input_values: Mapped[dict] = mapped_column(JSON)
+    rows: Mapped[list] = mapped_column(JSON)
+    issues: Mapped[list] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(12))
+    customer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("customers.id", ondelete="SET NULL")
+    )
+    project_id: Mapped[int | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL")
+    )
+    created_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    creator: Mapped["User | None"] = relationship(foreign_keys=[created_by])
+
+    @property
+    def creator_name(self):
+        return self.creator.name if self.creator else None

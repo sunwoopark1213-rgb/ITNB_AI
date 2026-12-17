@@ -6,8 +6,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_user, get_db, require_roles
-from app.models import Attachment, Document, Product, User
+from app.models import Attachment, Document, Product, PurchaseOrder, User
 from app.work import find, save
+from app.orders import amounts
 
 router = APIRouter(prefix="/api", tags=["checks"])
 manager = require_roles("admin", "executive")
@@ -198,4 +199,66 @@ def check_invoice(
             issues.append(
                 Issue(level="error", message="부가세가 연결 문서와 다릅니다.")
             )
+    return result(issues)
+
+
+
+@router.get("/checks/orders/{order_id}", response_model=CheckResult)
+def check_order(
+    order_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    order = db.get(PurchaseOrder, order_id)
+    if order is None:
+        raise HTTPException(status_code=404, detail="발주서를 찾을 수 없습니다.")
+    issues = []
+
+    def error(message):
+        issues.append(Issue(level="error", message=message))
+
+    def warn(message):
+        issues.append(Issue(level="warning", message=message))
+
+    supply, vat, total = amounts(order.items, order.tax_type)
+    if (order.supply_amount, order.vat_amount, order.total_amount) != (
+        supply, vat, total,
+    ):
+        error("저장된 금액이 품목 합계와 다릅니다.")
+    zero_price = sum(1 for item in order.items if item.unit_price == 0)
+    if zero_price:
+        warn(f"단가가 0인 품목이 {zero_price}개 있습니다.")
+    if order.delivery_date is None:
+        warn("납기가 비어 있습니다.")
+    if not order.categories:
+        warn("분류가 지정되지 않았습니다.")
+    if order.supplier_id is None:
+        warn("공급사 정보가 삭제되었습니다.")
+
+    quote = order.document
+    if quote is None:
+        warn("연결된 견적서가 없습니다. (필수 서류 확인 필요)")
+        return result(issues)
+
+    if order.customer_id != quote.customer_id:
+        error("고객사가 견적서와 다릅니다.")
+    quote_items = {(i.name, i.spec or ""): i for i in quote.items}
+    used = set()
+    for item in order.items:
+        key = (item.name, item.spec or "")
+        label = f"{item.name} {item.spec or ''}".strip()
+        match = quote_items.get(key)
+        if match is None:
+            warn(f"{label}: 견적서에 없는 품목입니다.")
+            continue
+        used.add(key)
+        if item.quantity != match.quantity:
+            warn(
+                f"{label}: 수량 {item.quantity:,}개 "
+                f"(견적서 {match.quantity:,}개)"
+            )
+        if item.unit_price > match.unit_price:
+            warn(f"{label}: 매입 단가가 견적 단가보다 높습니다.")
+    for key in quote_items.keys() - used:
+        warn(f"{key[0]}: 견적서 품목이 발주서에 없습니다.")
     return result(issues)
