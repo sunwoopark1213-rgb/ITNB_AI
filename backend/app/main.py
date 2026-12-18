@@ -25,6 +25,7 @@ from app.generated import router as generated_router
 from app.deliveries import router as deliveries_router
 from app.suggest import router as suggest_router
 from app.settlements import router as settlements_router
+from app.business import router as business_router
 
 app = FastAPI(title="ITNB Executive AI")
 
@@ -44,6 +45,7 @@ for router in (
     templates_router,
     approvals_router,
     assistant_router,
+    business_router,
     settlements_router,
     suggest_router,
     deliveries_router,

@@ -882,3 +882,117 @@ class Transaction(Base):
     @property
     def evidence_file_name(self):
         return self.evidence_file.filename if self.evidence_file else None
+
+
+
+class Deal(Base):
+    __tablename__ = "deals"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pipeline', 'ordered', 'cancelled')", name="ck_deals_status"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    customer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("customers.id", ondelete="SET NULL")
+    )
+    customer_name: Mapped[str] = mapped_column(String(200))
+    project_id: Mapped[int | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL")
+    )
+    status: Mapped[str] = mapped_column(String(10))
+    reference_size: Mapped[int | None] = mapped_column(BigInteger)
+    participation_amount: Mapped[int | None] = mapped_column(BigInteger)
+    order_amount: Mapped[int | None] = mapped_column(BigInteger)
+    order_date: Mapped[date | None] = mapped_column(Date)
+    memo: Mapped[str | None] = mapped_column(Text)
+    is_demo: Mapped[bool] = mapped_column(Boolean)
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=true())
+    created_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    project: Mapped["Project | None"] = relationship()
+    entries: Mapped[list["DealRevenue"]] = relationship(
+        order_by="DealRevenue.id", cascade="all, delete-orphan"
+    )
+
+    @property
+    def revenues(self):
+        return [r for r in self.entries if r.is_active]
+
+    @property
+    def revenue_total(self):
+        return sum(r.amount for r in self.revenues)
+
+    @property
+    def cost_total(self):
+        return sum(r.cost_amount for r in self.revenues)
+
+    @property
+    def gross_profit(self):
+        return self.revenue_total - self.cost_total
+
+    @property
+    def margin(self):
+        total = self.revenue_total
+        return round(self.gross_profit / total * 100, 1) if total else None
+
+    @property
+    def backlog(self):
+        if self.status != "ordered" or self.order_amount is None:
+            return None
+        return max(self.order_amount - self.revenue_total, 0)
+
+    @property
+    def project_name(self):
+        return self.project.name if self.project else None
+
+
+class DealRevenue(Base):
+    __tablename__ = "deal_revenues"
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="ck_deal_revenues_amount"),
+        CheckConstraint("cost_amount >= 0", name="ck_deal_revenues_cost"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    deal_id: Mapped[int] = mapped_column(
+        ForeignKey("deals.id", ondelete="CASCADE"), index=True
+    )
+    rev_date: Mapped[date] = mapped_column(Date)
+    amount: Mapped[int] = mapped_column(BigInteger)
+    cost_amount: Mapped[int] = mapped_column(BigInteger, server_default="0")
+    note: Mapped[str | None] = mapped_column(String(500))
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=true())
+    created_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Target(Base):
+    __tablename__ = "targets"
+    __table_args__ = (
+        UniqueConstraint("year", "period_type", "period", "metric", name="uq_targets"),
+        CheckConstraint("amount >= 0", name="ck_targets_amount"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    year: Mapped[int] = mapped_column(Integer)
+    period_type: Mapped[str] = mapped_column(String(8))
+    period: Mapped[int] = mapped_column(Integer)
+    metric: Mapped[str] = mapped_column(String(12))
+    amount: Mapped[int] = mapped_column(BigInteger)
+    updated_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
