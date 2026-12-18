@@ -196,3 +196,31 @@ def test_deleting_a_transaction_restores_outstanding():
     assert client.delete(f"/api/transactions/{transaction['id']}").status_code == 204
     again = client.get(f"/api/settlements/{settlement['id']}").json()
     assert (again["paid_amount"], again["outstanding"]) == (0, 2200)
+
+
+
+def test_dashboard_receivables_are_manager_only():
+    boss = login()
+    receivable(boss, due_date=PAST)
+    data = boss.get("/api/dashboard").json()
+    assert data["receivable_outstanding"] == 2200
+    assert data["receivable_overdue_count"] == 1
+    assert login("staff").get("/api/dashboard").json()["receivable_outstanding"] is None
+
+
+def test_briefing_has_counts_only():
+    boss = login()
+    receivable(boss, due_date=PAST)
+    text = boss.get("/api/briefing").json()["text"]
+    assert "미수금 연체: 1건" in text
+    assert "2,200" not in text
+
+
+def test_chat_receivables():
+    boss = login()
+    receivable(boss, due_date=PAST)
+    answer = boss.post("/api/chat", json={"question": "미수금 현황"}).json()["text"]
+    assert "연체 1건" not in answer and "기한이 지난 미수금 1건" in answer
+    staff = login("staff")
+    reply = staff.post("/api/chat", json={"question": "미수금 현황"}).json()["text"]
+    assert "관리자·임원만" in reply

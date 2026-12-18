@@ -13,6 +13,10 @@ type Dashboard = {
   delayed_deliveries: number;
   pending_inspections: number;
   overdue_inspections: number;
+  receivable_outstanding?: number | null;
+  receivable_overdue_count?: number | null;
+  receivable_overdue_amount?: number | null;
+  payable_outstanding?: number | null;
   today_events: {
     id: number;
     title: string;
@@ -37,7 +41,7 @@ function DashboardView() {
 
   if (!data) return <p>{error || "불러오는 중..."}</p>;
 
-  const cards = [
+  const cards: { title: string; value: number | string }[] = [
     { title: "등록 고객사", value: data.customers },
     { title: "진행 중 프로젝트", value: data.active_projects },
     { title: "미완료 업무", value: data.open_tasks },
@@ -48,6 +52,17 @@ function DashboardView() {
     { title: "검수 대기", value: data.pending_inspections },
     { title: "검수 지연", value: data.overdue_inspections },
   ];
+  const money = (value: number) => `${value.toLocaleString("ko-KR")}원`;
+  if (data.receivable_outstanding != null) {
+    cards.push(
+      { title: "미수금 잔액", value: money(data.receivable_outstanding) },
+      {
+        title: "미수금 연체",
+        value: `${data.receivable_overdue_count ?? 0}건 · ${money(data.receivable_overdue_amount ?? 0)}`,
+      },
+      { title: "미지급금 잔액", value: money(data.payable_outstanding ?? 0) },
+    );
+  }
 
   return (
     <>

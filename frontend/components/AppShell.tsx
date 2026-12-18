@@ -6,12 +6,13 @@ import { ReactNode, useEffect, useState } from "react";
 
 export type User = { id: number; email: string; name: string; role: string };
 
-const menus: { name: string; href?: string; adminOnly?: boolean }[] = [
+const menus: { name: string; href?: string; adminOnly?: boolean; managerOnly?: boolean }[] = [
   { name: "대시보드", href: "/" },
   { name: "이메일 AI 관리", href: "/emails" },
   { name: "고객사 관리", href: "/customers" },
   { name: "공급사·발주 분류", href: "/suppliers" },
   { name: "발주서", href: "/orders" },
+  { name: "정산·입출금", href: "/settlements", managerOnly: true },
   { name: "납품·검수", href: "/deliveries" },
   { name: "프로젝트 및 업무", href: "/work" },
   { name: "일정 관리", href: "/schedule" },
@@ -85,7 +86,11 @@ export default function AppShell({
         <p className="mb-4 text-lg font-bold">ITNB Executive AI</p>
         <nav className="space-y-1">
           {menus
-            .filter((menu) => !menu.adminOnly || user.role === "admin")
+            .filter(
+              (menu) =>
+                (!menu.adminOnly || user.role === "admin") &&
+                (!menu.managerOnly || user.role !== "staff"),
+            )
             .map((menu) =>
               menu.href ? (
                 <Link

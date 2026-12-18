@@ -2,11 +2,21 @@ from datetime import date, datetime, time, timedelta, timezone
 
 from fastapi import APIRouter, Depends
 from pydantic import AwareDatetime, BaseModel, ConfigDict
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_user, get_db
-from app.models import Approval, Customer, Delivery, Event, Project, Task, User
+from app.models import (
+    Approval,
+    Customer,
+    Delivery,
+    Event,
+    Project,
+    Settlement,
+    Task,
+    Transaction,
+    User,
+)
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 KST = timezone(timedelta(hours=9))
@@ -39,6 +49,10 @@ class Dashboard(BaseModel):
     delayed_deliveries: int
     pending_inspections: int
     overdue_inspections: int
+    receivable_outstanding: int | None = None
+    receivable_overdue_count: int | None = None
+    receivable_overdue_amount: int | None = None
+    payable_outstanding: int | None = None
     today_events: list[TodayEvent]
     my_tasks: list[MyTask]
 
@@ -47,6 +61,37 @@ def count(db: Session, model, *conditions) -> int:
     return db.scalar(
         select(func.count()).select_from(model).where(model.is_active, *conditions)
     )
+
+
+def settlement_counts(db: Session, today) -> dict:
+    paid = func.coalesce(func.sum(Transaction.amount), 0)
+    rows = db.execute(
+        select(Settlement.kind, Settlement.amount, Settlement.due_date, paid)
+        .outerjoin(
+            Transaction,
+            and_(Transaction.settlement_id == Settlement.id, Transaction.is_active),
+        )
+        .where(Settlement.status == "open")
+        .group_by(Settlement.id)
+    ).all()
+    result = {
+        "receivable_outstanding": 0,
+        "receivable_overdue_count": 0,
+        "receivable_overdue_amount": 0,
+        "payable_outstanding": 0,
+    }
+    for kind, amount, due, paid_amount in rows:
+        outstanding = max(amount - paid_amount, 0)
+        if outstanding == 0:
+            continue
+        if kind == "receivable":
+            result["receivable_outstanding"] += outstanding
+            if due is not None and due < today:
+                result["receivable_overdue_count"] += 1
+                result["receivable_overdue_amount"] += outstanding
+        else:
+            result["payable_outstanding"] += outstanding
+    return result
 
 
 def delivery_counts(db: Session, today) -> dict:
@@ -115,4 +160,5 @@ def dashboard(
         today_events=[TodayEvent.model_validate(e) for e in events],
         my_tasks=[MyTask.model_validate(t) for t in tasks],
         **delivery_counts(db, today),
+        **(settlement_counts(db, today) if user.role != "staff" else {}),
     )

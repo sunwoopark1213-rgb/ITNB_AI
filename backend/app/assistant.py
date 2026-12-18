@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth import audit, get_current_user, get_db
-from app.dashboard import KST
+from app.dashboard import KST, settlement_counts
 from app.emails import source_name
 from app.models import (
     Approval,
@@ -127,6 +127,16 @@ def deliveries(db):
     )
 
 
+def receivables(db):
+    data = settlement_counts(db, datetime.now(KST).date())
+    return (
+        f"미수금 잔액 {data['receivable_outstanding']:,}원\n"
+        f"기한이 지난 미수금 {data['receivable_overdue_count']}건 "
+        f"({data['receivable_overdue_amount']:,}원)\n"
+        f"미지급금 잔액 {data['payable_outstanding']:,}원"
+    )
+
+
 def projects(db):
     query = (
         select(Project)
@@ -203,6 +213,10 @@ def answer(db: Session, user: User, question: str) -> str:
         if "이번 주" in text or "이번주" in text:
             return events(db, "앞으로 7일 일정", 7)
         return events(db, "오늘 일정", 1)
+    if "미수" in text or "미지급" in text or "정산" in text:
+        if user.role == "staff":
+            return "미수금·정산 정보는 관리자·임원만 조회할 수 있습니다."
+        return receivables(db)
     if "납품" in text or "검수" in text:
         return deliveries(db)
     if "프로젝트" in text:
