@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth import audit, get_current_user, get_db
+from app.business import build_summary, money, percent
 from app.dashboard import KST, settlement_counts
 from app.emails import source_name
 from app.models import (
@@ -137,6 +138,25 @@ def receivables(db):
     )
 
 
+def business(db):
+    now = datetime.now(KST).date()
+    data = build_summary(db, now.year, "actual")
+    month = data.months[now.month - 1]
+    lines = [f"[{data.mode_label}] {data.year}년 · {data.basis} · 기준일 {data.as_of}"]
+    if not data.has_data:
+        lines.append("입력된 거래·매출 데이터가 없습니다.")
+        return "\n".join(lines)
+    lines += [
+        f"연 매출 {money(data.annual.revenue)} (목표 {money(data.annual.revenue_target)}, "
+        f"달성률 {percent(data.annual.revenue_rate)})",
+        f"{now.month}월 매출 {money(month.revenue)} (월 목표 {money(month.revenue_target)}, "
+        f"달성률 {percent(month.revenue_rate)})",
+        f"연 수주 {money(data.annual.orders)} · 연 매출총이익 {money(data.annual.gross_profit)}",
+        f"수주잔고 {money(data.backlog)} ({data.backlog_count}건)",
+    ]
+    return "\n".join(lines)
+
+
 def projects(db):
     query = (
         select(Project)
@@ -223,6 +243,10 @@ def answer(db: Session, user: User, question: str) -> str:
         return projects(db)
     if "회신" in text or "메일" in text:
         return unanswered(db, user)
+    if any(word in text for word in ("매출", "수주", "경영", "달성", "목표")):
+        if user.role == "staff":
+            return "경영 실적은 관리자·임원만 조회할 수 있습니다."
+        return business(db)
     if "견적" in text:
         first = datetime.now(KST).date().replace(day=1)
         return quotes(db, "이번 달 발행 견적", first)

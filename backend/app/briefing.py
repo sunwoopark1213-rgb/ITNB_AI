@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app import notify
 from app.auth import audit, get_current_user, get_db, require_roles
+from app.business import build_summary
 from app.dashboard import KST, count, delivery_counts, settlement_counts
 from app.models import Event, Project, Task, User
 
@@ -32,6 +33,14 @@ def build_briefing(db: Session) -> str:
     )
     deliveries = delivery_counts(db, today)
     receivables = settlement_counts(db, today)
+    summary = build_summary(db, today.year, "actual")
+    month_row = summary.months[today.month - 1]
+    if not summary.has_data:
+        business_line = "경영 실적: 입력된 데이터 없음"
+    elif month_row.revenue_rate is None:
+        business_line = "월 매출 달성률: 월 목표 미설정"
+    else:
+        business_line = f"월 매출 달성률: {month_row.revenue_rate}% (실제 실적 기준)"
     return "\n".join(
         [
             f"[DEMO] ITNB 일일 브리핑 ({today})",
@@ -44,6 +53,7 @@ def build_briefing(db: Session) -> str:
             f"검수 대기: {deliveries['pending_inspections']}건 "
             f"(지연 {deliveries['overdue_inspections']}건)",
             f"미수금 연체: {receivables['receivable_overdue_count']}건",
+            business_line,
         ]
     )
 

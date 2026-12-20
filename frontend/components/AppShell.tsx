@@ -13,6 +13,7 @@ const menus: { name: string; href?: string; adminOnly?: boolean; managerOnly?: b
   { name: "공급사·발주 분류", href: "/suppliers" },
   { name: "발주서", href: "/orders" },
   { name: "정산·입출금", href: "/settlements", managerOnly: true },
+  { name: "경영·영업 실적", href: "/business", managerOnly: true },
   { name: "납품·검수", href: "/deliveries" },
   { name: "프로젝트 및 업무", href: "/work" },
   { name: "일정 관리", href: "/schedule" },

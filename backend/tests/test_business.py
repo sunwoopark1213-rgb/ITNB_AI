@@ -8,6 +8,9 @@ if not os.environ.get("POSTGRES_DB", "").endswith("_test"):
 from fastapi.testclient import TestClient
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
+from datetime import datetime
+
+from app.models import KST
 
 from app.db import engine
 from app.main import app
@@ -169,3 +172,27 @@ def test_report_text():
     assert "DEMO" in text
     assert "합산하지 않습니다" in text
     assert "400,000원" in text
+
+
+
+def test_chat_business_is_manager_only():
+    boss = login()
+    today = datetime.now(KST).date().isoformat()
+    deal = ordered(boss, date=today)
+    revenue(boss, deal["id"], date=today)
+    answer = boss.post("/api/chat", json={"question": "올해 매출 현황"}).json()["text"]
+    assert "실제 실적" in answer
+    assert "400,000원" in answer
+    reply = login("staff").post("/api/chat", json={"question": "올해 매출 현황"}).json()["text"]
+    assert "관리자·임원만" in reply
+
+
+def test_briefing_business_line_has_no_amounts():
+    boss = login()
+    assert "경영 실적: 입력된 데이터 없음" in boss.get("/api/briefing").json()["text"]
+    today = datetime.now(KST).date().isoformat()
+    deal = ordered(boss, date=today, amount=987_654_321)
+    revenue(boss, deal["id"], amount=500_000_000, cost=0, date=today)
+    text = boss.get("/api/briefing").json()["text"]
+    assert "월 매출 달성률" in text
+    assert "987,654,321" not in text and "500,000,000" not in text
