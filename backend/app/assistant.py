@@ -17,6 +17,8 @@ from app.models import (
     Email,
     Event,
     Project,
+    RecurringOccurrence,
+    RecurringTask,
     Task,
     User,
 )
@@ -157,6 +159,34 @@ def business(db):
     return "\n".join(lines)
 
 
+def recurring(db):
+    today = datetime.now(KST).date()
+    due = RecurringOccurrence.due_date
+
+    def query(*conditions):
+        return (
+            select(RecurringOccurrence)
+            .join(RecurringTask, RecurringTask.id == RecurringOccurrence.task_id)
+            .where(
+                RecurringOccurrence.status == "pending",
+                RecurringTask.status == "active",
+                *conditions,
+            )
+            .order_by(due)
+        )
+
+    def line(item):
+        return f"{item.task_title} (예정 {item.due_date}, 담당 {item.assignee_name or '미지정'})"
+
+    return "\n\n".join(
+        [
+            section(db, "정기 업무 지연", query(due < today), line),
+            section(db, "오늘 마감", query(due == today), line),
+            section(db, "앞으로 7일", query(due > today, due <= today + timedelta(days=7)), line),
+        ]
+    )
+
+
 def projects(db):
     query = (
         select(Project)
@@ -239,6 +269,8 @@ def answer(db: Session, user: User, question: str) -> str:
         return receivables(db)
     if "납품" in text or "검수" in text:
         return deliveries(db)
+    if "정기" in text or "점검" in text:
+        return recurring(db)
     if "프로젝트" in text:
         return projects(db)
     if "회신" in text or "메일" in text:

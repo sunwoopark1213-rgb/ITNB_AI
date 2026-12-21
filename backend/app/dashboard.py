@@ -12,6 +12,8 @@ from app.models import (
     Delivery,
     Event,
     Project,
+    RecurringOccurrence,
+    RecurringTask,
     Settlement,
     Task,
     Transaction,
@@ -53,6 +55,9 @@ class Dashboard(BaseModel):
     receivable_overdue_count: int | None = None
     receivable_overdue_amount: int | None = None
     payable_outstanding: int | None = None
+    recurring_overdue: int = 0
+    recurring_today: int = 0
+    recurring_upcoming: int = 0
     today_events: list[TodayEvent]
     my_tasks: list[MyTask]
 
@@ -92,6 +97,28 @@ def settlement_counts(db: Session, today) -> dict:
         else:
             result["payable_outstanding"] += outstanding
     return result
+
+
+def recurring_counts(db: Session, today) -> dict:
+    due = RecurringOccurrence.due_date
+
+    def number(*conditions):
+        return db.scalar(
+            select(func.count())
+            .select_from(RecurringOccurrence)
+            .join(RecurringTask, RecurringTask.id == RecurringOccurrence.task_id)
+            .where(
+                RecurringOccurrence.status == "pending",
+                RecurringTask.status == "active",
+                *conditions,
+            )
+        )
+
+    return {
+        "recurring_overdue": number(due < today),
+        "recurring_today": number(due == today),
+        "recurring_upcoming": number(due > today, due <= today + timedelta(days=7)),
+    }
 
 
 def delivery_counts(db: Session, today) -> dict:
@@ -160,5 +187,6 @@ def dashboard(
         today_events=[TodayEvent.model_validate(e) for e in events],
         my_tasks=[MyTask.model_validate(t) for t in tasks],
         **delivery_counts(db, today),
+        **recurring_counts(db, today),
         **(settlement_counts(db, today) if user.role != "staff" else {}),
     )

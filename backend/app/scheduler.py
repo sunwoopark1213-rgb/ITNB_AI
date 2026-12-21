@@ -11,6 +11,7 @@ from app.dashboard import KST
 from app.db import engine
 from app.models import AuditLog
 from app.notify import send_slack
+from app.reminders import run_reminders
 
 log = logging.getLogger("scheduler")
 
@@ -42,6 +43,10 @@ def main():
             run_once(datetime.now(KST))
         except Exception as error:
             log.warning("브리핑 실패: %s", type(error).__name__)
+        try:
+            run_reminders(datetime.now(KST))
+        except Exception as error:
+            log.warning("정기 업무 알림 실패: %s", type(error).__name__)
         clock.sleep(60)
 
 

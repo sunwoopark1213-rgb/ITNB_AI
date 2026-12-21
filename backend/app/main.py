@@ -26,6 +26,7 @@ from app.deliveries import router as deliveries_router
 from app.suggest import router as suggest_router
 from app.settlements import router as settlements_router
 from app.business import router as business_router
+from app.recurring import router as recurring_router
 
 app = FastAPI(title="ITNB Executive AI")
 
@@ -48,6 +49,7 @@ for router in (
     business_router,
     settlements_router,
     suggest_router,
+    recurring_router,
     deliveries_router,
     generated_router,
     admin_router,

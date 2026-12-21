@@ -8,7 +8,13 @@ from sqlalchemy.orm import Session
 from app import notify
 from app.auth import audit, get_current_user, get_db, require_roles
 from app.business import build_summary
-from app.dashboard import KST, count, delivery_counts, settlement_counts
+from app.dashboard import (
+    KST,
+    count,
+    delivery_counts,
+    recurring_counts,
+    settlement_counts,
+)
 from app.models import Event, Project, Task, User
 
 router = APIRouter(prefix="/api/briefing", tags=["briefing"])
@@ -33,6 +39,7 @@ def build_briefing(db: Session) -> str:
     )
     deliveries = delivery_counts(db, today)
     receivables = settlement_counts(db, today)
+    recurring = recurring_counts(db, today)
     summary = build_summary(db, today.year, "actual")
     month_row = summary.months[today.month - 1]
     if not summary.has_data:
@@ -53,6 +60,8 @@ def build_briefing(db: Session) -> str:
             f"검수 대기: {deliveries['pending_inspections']}건 "
             f"(지연 {deliveries['overdue_inspections']}건)",
             f"미수금 연체: {receivables['receivable_overdue_count']}건",
+            f"정기 업무: 오늘 {recurring['recurring_today']}건, "
+            f"7일 내 {recurring['recurring_upcoming']}건, 지연 {recurring['recurring_overdue']}건",
             business_line,
         ]
     )

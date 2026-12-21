@@ -996,3 +996,205 @@ class Target(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+
+class RecurringTask(Base):
+    __tablename__ = "recurring_tasks"
+    __table_args__ = (
+        CheckConstraint(
+            "frequency IN ('daily', 'weekly', 'monthly', 'yearly')",
+            name="ck_recurring_frequency",
+        ),
+        CheckConstraint(
+            "status IN ('active', 'paused', 'ended')", name="ck_recurring_status"
+        ),
+        CheckConstraint("shift IN ('none', 'prev', 'next')", name="ck_recurring_shift"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    target: Mapped[str | None] = mapped_column(String(200))
+    customer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("customers.id", ondelete="SET NULL")
+    )
+    project_id: Mapped[int | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL")
+    )
+    assignee_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    frequency: Mapped[str] = mapped_column(String(8))
+    repeat_every: Mapped[int] = mapped_column(Integer)
+    weekdays: Mapped[list] = mapped_column(JSON, server_default=text("'[]'::json"))
+    month_day: Mapped[int | None] = mapped_column(Integer)
+    month: Mapped[int | None] = mapped_column(Integer)
+    start_date: Mapped[date] = mapped_column(Date)
+    end_date: Mapped[date | None] = mapped_column(Date)
+    max_count: Mapped[int | None] = mapped_column(Integer)
+    shift: Mapped[str] = mapped_column(String(4))
+    lead_days: Mapped[list] = mapped_column(JSON, server_default=text("'[]'::json"))
+    repeat_alert_days: Mapped[int | None] = mapped_column(Integer)
+    checklist: Mapped[list] = mapped_column(JSON, server_default=text("'[]'::json"))
+    memo: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(8))
+    created_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    customer: Mapped["Customer | None"] = relationship()
+    project: Mapped["Project | None"] = relationship()
+    assignee: Mapped["User | None"] = relationship(foreign_keys=[assignee_id])
+    occurrences: Mapped[list["RecurringOccurrence"]] = relationship(
+        back_populates="task", order_by="RecurringOccurrence.seq",
+        cascade="all, delete-orphan",
+    )
+
+    @property
+    def customer_name(self):
+        return self.customer.name if self.customer else None
+
+    @property
+    def project_name(self):
+        return self.project.name if self.project else None
+
+    @property
+    def assignee_name(self):
+        return self.assignee.name if self.assignee else None
+
+    @property
+    def pending(self):
+        return next((o for o in self.occurrences if o.status == "pending"), None)
+
+    @property
+    def next_due(self):
+        pending = self.pending
+        return pending.due_date if pending else None
+
+    @property
+    def is_overdue(self):
+        pending = self.pending
+        return (
+            self.status == "active"
+            and pending is not None
+            and pending.due_date < datetime.now(KST).date()
+        )
+
+    @property
+    def days_until(self):
+        pending = self.pending
+        return (pending.due_date - datetime.now(KST).date()).days if pending else None
+
+    @property
+    def done_count(self):
+        return sum(1 for o in self.occurrences if o.status == "done")
+
+
+class RecurringOccurrence(Base):
+    __tablename__ = "recurring_occurrences"
+    __table_args__ = (
+        UniqueConstraint("task_id", "seq", name="uq_occurrence_seq"),
+        UniqueConstraint("task_id", "due_date", name="uq_occurrence_due"),
+        CheckConstraint(
+            "status IN ('pending', 'done', 'skipped', 'cancelled')",
+            name="ck_occurrence_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    task_id: Mapped[int] = mapped_column(
+        ForeignKey("recurring_tasks.id", ondelete="CASCADE"), index=True
+    )
+    seq: Mapped[int] = mapped_column(Integer)
+    due_date: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(10))
+    completed_date: Mapped[date | None] = mapped_column(Date)
+    completed_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    result: Mapped[str | None] = mapped_column(String(14))
+    note: Mapped[str | None] = mapped_column(Text)
+    checklist_results: Mapped[list | None] = mapped_column(JSON)
+    document_id: Mapped[int | None] = mapped_column(
+        ForeignKey("documents.id", ondelete="SET NULL")
+    )
+    file_id: Mapped[int | None] = mapped_column(
+        ForeignKey("attachments.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    task: Mapped["RecurringTask"] = relationship(back_populates="occurrences")
+    completer: Mapped["User | None"] = relationship(foreign_keys=[completed_by])
+
+    @property
+    def task_title(self):
+        return self.task.title
+
+    @property
+    def task_status(self):
+        return self.task.status
+
+    @property
+    def customer_name(self):
+        return self.task.customer_name
+
+    @property
+    def assignee_id(self):
+        return self.task.assignee_id
+
+    @property
+    def assignee_name(self):
+        return self.task.assignee_name
+
+    @property
+    def checklist(self):
+        return list(self.task.checklist or [])
+
+    @property
+    def completed_by_name(self):
+        return self.completer.name if self.completer else None
+
+    @property
+    def is_overdue(self):
+        return (
+            self.status == "pending"
+            and self.task.status == "active"
+            and self.due_date < datetime.now(KST).date()
+        )
+
+    @property
+    def days_until(self):
+        if self.status != "pending":
+            return None
+        return (self.due_date - datetime.now(KST).date()).days
+
+
+class RecurringAlert(Base):
+    __tablename__ = "recurring_alerts"
+    __table_args__ = (
+        UniqueConstraint("occurrence_id", "kind", "alert_date", name="uq_recurring_alert"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    occurrence_id: Mapped[int] = mapped_column(
+        ForeignKey("recurring_occurrences.id", ondelete="CASCADE")
+    )
+    kind: Mapped[str] = mapped_column(String(8))
+    alert_date: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Holiday(Base):
+    __tablename__ = "holidays"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    holiday_date: Mapped[date] = mapped_column(Date, unique=True)
+    name: Mapped[str] = mapped_column(String(100))
