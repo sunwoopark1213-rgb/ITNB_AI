@@ -17,6 +17,9 @@ type Dashboard = {
   receivable_overdue_count?: number | null;
   receivable_overdue_amount?: number | null;
   payable_outstanding?: number | null;
+  recurring_overdue: number;
+  recurring_today: number;
+  recurring_upcoming: number;
   today_events: {
     id: number;
     title: string;
@@ -51,6 +54,9 @@ function DashboardView() {
     { title: "납품 지연", value: data.delayed_deliveries },
     { title: "검수 대기", value: data.pending_inspections },
     { title: "검수 지연", value: data.overdue_inspections },
+    { title: "정기 업무 지연", value: data.recurring_overdue },
+    { title: "정기 업무 오늘 마감", value: data.recurring_today },
+    { title: "정기 업무 7일 내", value: data.recurring_upcoming },
   ];
   const money = (value: number) => `${value.toLocaleString("ko-KR")}원`;
   if (data.receivable_outstanding != null) {

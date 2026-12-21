@@ -17,6 +17,7 @@ const menus: { name: string; href?: string; adminOnly?: boolean; managerOnly?: b
   { name: "납품·검수", href: "/deliveries" },
   { name: "프로젝트 및 업무", href: "/work" },
   { name: "일정 관리", href: "/schedule" },
+  { name: "정기 업무", href: "/recurring" },
   { name: "견적·납품 문서", href: "/documents" },
   { name: "양식 관리", href: "/templates" },
   { name: "문서 작성", href: "/compose" },
