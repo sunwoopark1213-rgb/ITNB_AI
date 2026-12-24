@@ -1,11 +1,12 @@
 *
 !app/
+app/**
+!app/*.py
 !requirements.txt
 !requirements.lock
 !alembic.ini
 !alembic/
-**/__pycache__
-**/*.env
-**/*.xlsx
-**/*.docx
-**/*.pdf
+alembic/**
+!alembic/env.py
+!alembic/versions/
+!alembic/versions/*.py

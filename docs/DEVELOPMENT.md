@@ -47,7 +47,7 @@ ENABLE_LEGACY=0 python -m pytest -q tests/test_validator.py
 ENABLE_LEGACY=1 python -m pytest -q tests
 ~~~
 
-Compose 기반 scripts/test.sh도 **기존 운영 Compose와 분리된 테스트 환경**에서만 사용합니다. 새 볼륨의 app.env에 POSTGRES_DB=itnb_test가 있어야 합니다. Docker 빌드의 pip 통신이 차단되면 위 직접 실행 또는 승인된 사내 패키지 저장소를 사용합니다.
+Compose 기반 `bash scripts/test.sh`는 무작위 프로젝트 이름, 임시 DB 및 파일 경로를 사용합니다. 별도 운영 설정 파일을 읽지 않습니다. Docker 빌드의 pip 통신이 차단되면 위 직접 실행 또는 승인된 사내 패키지 저장소를 사용합니다.
 
 ## 코드 탐색
 
@@ -71,3 +71,14 @@ Compose 기반 scripts/test.sh도 **기존 운영 Compose와 분리된 테스트
 - 일반 등급 업로드 감지와 회사명 비교는 추출된 값에 의존합니다. 누락된 값은 알아낼 수 없습니다. 이름만으로 소유권을 증명하지 않습니다. 파일 형식 검사 외에 운영용 악성 파일 격리, VDI 정책 및 다운로드 감사를 병행하세요.
 - 대시보드 횟수는 한국 시간 기준입니다. 상태별 수는 재검증 체인 최신본만 계산합니다. 이력 목록과 통계는 현재 소규모 파일럿 기준으로 전체 권한 범위를 읽습니다. 대량 도입 전 페이지 분할·집계 부하 및 파서 리소스 한도를 시험하세요.
 - 신규 모드에서는 기존 전사 조회 경로가 비활성입니다. ENABLE_LEGACY=1은 격리된 회귀 환경에만 적용하세요. scripts/release.sh는 변경 사항만 보여주며 푸시하지 않습니다.
+
+## 인증서 검사 네트워크의 컨테이너 빌드
+
+사내 TLS 검사 환경에서 pip 또는 npm이 인증서 체인을 검증하지 못하면 인프라 담당자가 승인한 **공개 CA 인증서 묶음**을 준비합니다. 개인키나 서버용 비밀키는 사용하지 않습니다. Docker BuildKit으로 빌드 시에만 전달합니다. 인증서 검증을 해제하지 마세요.
+
+~~~bash
+export BUILD_CA=/etc/ssl/certs/ca-certificates.crt
+docker compose -f docker-compose.yml -f docker-compose.ca.yml build backend frontend
+~~~
+
+운영은 기존 COMPOSE_FILE 목록 뒤에 :docker-compose.ca.yml 을 추가합니다. 테스트 스크립트는 Linux의 위 경로를 기본으로 사용하고 BUILD_CA로 변경할 수 있습니다. 테스트 컨테이너에서는 pytest 설치에도 이 파일을 읽습니다. 호스트의 DNS·저장소 접속 정책을 확인하세요. 이미지 레이어 생성 중 공간 부족이 발생하면 docker info, docker system df, df -h로 실제 Docker 저장 경로와 여유 용량을 우선 확인하세요. 운영 데이터 볼륨을 임의 삭제하지 마세요.

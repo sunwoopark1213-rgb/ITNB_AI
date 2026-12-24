@@ -1,0 +1,34 @@
+x-db: &db
+  POSTGRES_USER: validator_test
+  POSTGRES_DB: itnb_test
+  POSTGRES_PASSWORD: ${ITNB_TEST_PASSWORD:?Use scripts/test.sh}
+services:
+  db:
+    image: postgres:17
+    environment: *db
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U validator_test -d itnb_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 25
+  backend:
+    build:
+      context: ./backend
+      secrets: [build_ca]
+    secrets: [build_ca]
+    environment:
+      <<: *db
+      PIP_CERT: /run/secrets/build_ca
+      SLACK_ENABLED: "false"
+      ENABLE_LEGACY: "0"
+      FILES_DIR: /tmp/test-files
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./backend/tests:/app/tests:ro
+secrets:
+  build_ca:
+    file: ${BUILD_CA:-/etc/ssl/certs/ca-certificates.crt}
