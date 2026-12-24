@@ -19,12 +19,15 @@ const roles: Record<string, string> = {
   executive: "임원",
   staff: "직원",
 };
+const positions = ["프로", "매니저", "주임", "대리", "과장", "차장", "부장", "이사", "상무", "전무", "부사장", "사장", "대표이사"];
 const PAGE_SIZE = 30;
 const inputStyle = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2";
 const buttonStyle =
   "rounded-lg border border-slate-300 bg-white px-3 py-1 text-sm disabled:opacity-40";
 
 function Admin({ user }: { user: User }) {
+  const isAdmin = user.role === "admin";
+  const locked = (a: Account) => a.id === user.id || (!isAdmin && (a.role === "admin" || a.position === "대표이사"));
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [logs, setLogs] = useState<Log[]>([]);
   const [offset, setOffset] = useState(0);
@@ -83,6 +86,7 @@ function Admin({ user }: { user: User }) {
     event.preventDefault();
     const form = event.currentTarget;
     const data = Object.fromEntries(new FormData(form));
+    if (data.position === "대표이사") data.role = "executive";
     if (await send("/api/admin/users", "POST", data)) form.reset();
   }
 
@@ -107,9 +111,16 @@ function Admin({ user }: { user: User }) {
           <input name="name" required maxLength={100} className={inputStyle} />
         </label>
         <label>
-          권한
+          직급
+          <select name="position" required defaultValue="" className={inputStyle}>
+            <option value="" disabled>직급 선택</option>
+            {positions.filter(p => isAdmin || p !== "대표이사").map(p => <option key={p}>{p}</option>)}
+          </select>
+        </label>
+        <label>
+          권한 (대표이사는 임원 권한 자동 적용)
           <select name="role" defaultValue="staff" className={inputStyle}>
-            {Object.entries(roles).map(([value, label]) => (
+            {Object.entries(roles).filter(([v]) => isAdmin || v !== "admin").map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>
@@ -144,12 +155,26 @@ function Admin({ user }: { user: User }) {
                 <td className="p-2">{account.email}</td>
                 <td className="p-2">
                   <select
+                    aria-label={account.name + " 직급"}
+                    value={account.position ?? ""}
+                    disabled={locked(account)}
+                    onChange={e => change(account, e.target.value === "대표이사"
+                      ? { position: "대표이사", role: "executive" }
+                      : { position: e.target.value || null })}
+                    className={buttonStyle}>
+                    <option value="">미지정</option>
+                    {positions.filter(p => isAdmin || p !== "대표이사" || p === account.position).map(p => <option key={p}>{p}</option>)}
+                  </select>
+                </td>
+                <td className="p-2">
+                  <select
+                    aria-label={account.name + " 권한"}
                     value={account.role}
-                    disabled={account.id === user.id}
+                    disabled={locked(account) || account.position === "대표이사"}
                     onChange={(e) => change(account, { role: e.target.value })}
                     className={buttonStyle}
                   >
-                    {Object.entries(roles).map(([value, label]) => (
+                    {Object.entries(roles).filter(([v]) => isAdmin || v !== "admin" || account.role === v).map(([value, label]) => (
                       <option key={value} value={value}>
                         {label}
                       </option>
@@ -158,7 +183,7 @@ function Admin({ user }: { user: User }) {
                 </td>
                 <td className="p-2">
                   <button
-                    disabled={account.id === user.id}
+                    disabled={locked(account)}
                     onClick={() => change(account, { is_active: !account.is_active })}
                     className={buttonStyle}
                   >

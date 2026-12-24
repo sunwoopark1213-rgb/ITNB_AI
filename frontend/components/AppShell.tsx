@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ReactNode, useEffect, useState } from "react";
 
-export type User = { id: number; email: string; name: string; role: string };
+export type User = { id: number; email: string; name: string; position?: string | null; role: string };
 
 const menus: { name: string; href?: string; adminOnly?: boolean; managerOnly?: boolean }[] = [
   { name: "대시보드", href: "/" },
@@ -90,7 +90,7 @@ export default function AppShell({
           {menus
             .filter(
               (menu) =>
-                (!menu.adminOnly || user.role === "admin") &&
+                (!menu.adminOnly || user.role === "admin" || (user.role === "executive" && user.position === "대표이사")) &&
                 (!menu.managerOnly || user.role !== "staff"),
             )
             .map((menu) =>
@@ -122,7 +122,7 @@ export default function AppShell({
           <div>
             <h1 className="text-2xl font-bold">{title}</h1>
             <p className="text-sm text-slate-600">
-              {user.name} ({roleNames[user.role] ?? user.role})
+              {user.name} {user.position} ({roleNames[user.role] ?? user.role})
             </p>
           </div>
           <button

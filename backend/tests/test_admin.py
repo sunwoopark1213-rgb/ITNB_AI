@@ -92,3 +92,20 @@ def test_audit_log():
     new_user(admin)
     actions = [row["action"] for row in admin.get("/api/admin/audit").json()]
     assert "user_create" in actions
+
+def test_ceo_grants_and_protection():
+    admin = make_client("admin")
+    ordinary = make_client("executive")
+    assert ordinary.get("/api/admin/users").status_code == 403
+    url = "/api/admin/users"
+    data = dict(name="CEO", email="ceo@test.example", password=PASSWORD,
+                position="대표이사", role="executive")
+    assert admin.post(url, json=data).status_code == 201
+    ceo = sign_in(data["email"])
+    uid = new_user(ceo)
+    assert ceo.patch(f"{url}/{uid}", json={"position":"주임"}).json()["position"] == "주임"
+    for changes in ({"role":"admin"}, {"role":"executive","position":"대표이사"}):
+        assert ceo.patch(f"{url}/{uid}", json=changes).status_code == 403
+    aid = admin.get("/api/auth/me").json()["id"]
+    assert ceo.patch(f"{url}/{aid}", json={"is_active":False}).status_code == 403
+    assert admin.patch(f"{url}/{uid}", json={"position":"사원"}).status_code == 422

@@ -35,6 +35,7 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True)
     name: Mapped[str] = mapped_column(String(100))
     password_hash: Mapped[str] = mapped_column(String(255))
+    position: Mapped[str | None] = mapped_column(String(30))
     role: Mapped[str] = mapped_column(String(20), server_default="staff")
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=true())
     created_at: Mapped[datetime] = mapped_column(

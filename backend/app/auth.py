@@ -35,6 +35,7 @@ class UserOut(BaseModel):
     id: int
     email: str
     name: str
+    position: str | None = None
     role: str
 
 
