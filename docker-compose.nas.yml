@@ -1,0 +1,11 @@
+services:
+  backend:
+    environment:
+      NAS_MARKER: ${NAS_MARKER:?Set NAS_MARKER to the marker stored on the mounted share}
+      FILES_DIR: /data/files
+    volumes:
+      - type: bind
+        source: ${NAS_PATH:?Set NAS_PATH to an existing mounted directory}
+        target: /data/files
+        bind:
+          create_host_path: false

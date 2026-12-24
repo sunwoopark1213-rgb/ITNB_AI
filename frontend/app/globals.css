@@ -3,3 +3,111 @@
 body {
   font-family: "Pretendard Variable", Pretendard, system-ui, sans-serif;
 }
+.dv {
+  font-size: 14px;
+  color: #203650;
+}
+.dv section {
+  padding: 1.35rem;
+  border-radius: 16px;
+  background: white;
+  border: 1px solid #e1e8f0;
+  overflow: auto;
+  box-shadow: 0 3px 10px #16223b04;
+}
+.dv h2 {
+  font-size: 1.55rem;
+  font-weight: 700;
+}
+.dv h3 {
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin-bottom: 1rem;
+}
+.dv p {
+  color: #51647b;
+  margin: 10px 0;
+}
+.dv input:not([type="checkbox"]):not([type="file"]),
+.dv select,
+.dv button {
+  padding: 9px 12px;
+  border: 1px solid #d3deea;
+  border-radius: 9px;
+  background: white;
+  max-width: 100%;
+}
+.dv input:not([type="checkbox"]):not([type="file"]) {
+  width: 100%;
+  min-width: 0;
+}
+.dv button,
+.dv summary,
+.dv select {
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dv button:hover {
+  border-color: #0b65a4;
+}
+.dv button.action {
+  background: #095ab2;
+  color: white;
+  border: 0;
+  padding: 11px 20px;
+  font-weight: 600;
+}
+.dv button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.dv section a {
+  color: #075eb2;
+  font-weight: 600;
+}
+.dv table {
+  width: 100%;
+  text-align: left;
+  margin: 16px 0;
+}
+.dv th,
+.dv td {
+  border-bottom: 1px solid #e9eef4;
+  padding: 11px 9px;
+  min-width: 76px;
+  overflow-wrap: anywhere;
+}
+.dv th {
+  background: #f4f7fa;
+  white-space: nowrap;
+  color: #526479;
+  font-size: 13px;
+}
+.dv details {
+  border-bottom: 1px solid #e5edf5;
+  padding: 10px 0;
+}
+.dv [data-state="오류"] {
+  color: #b72136;
+}
+.dv [data-state="주의"] {
+  color: #9b5300;
+}
+.dv [data-state="정상"],
+.dv [data-state="확인 완료"] {
+  color: #047655;
+}
+@media print {
+  aside,
+  header button,
+  .dv button,
+  .dv a,
+  .dv form,
+  .dv section:not(:has(details)),
+  .dv fieldset > div {
+    display: none !important;
+  }
+  .dv section {
+    overflow: visible;
+  }
+}

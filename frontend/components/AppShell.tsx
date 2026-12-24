@@ -8,25 +8,10 @@ export type User = { id: number; email: string; name: string; position?: string 
 
 const menus: { name: string; href?: string; adminOnly?: boolean; managerOnly?: boolean }[] = [
   { name: "대시보드", href: "/" },
-  { name: "이메일 AI 관리", href: "/emails" },
-  { name: "고객사 관리", href: "/customers" },
-  { name: "공급사·발주 분류", href: "/suppliers" },
-  { name: "발주서", href: "/orders" },
-  { name: "정산·입출금", href: "/settlements", managerOnly: true },
-  { name: "경영·영업 실적", href: "/business", managerOnly: true },
-  { name: "납품·검수", href: "/deliveries" },
-  { name: "프로젝트 및 업무", href: "/work" },
-  { name: "일정 관리", href: "/schedule" },
-  { name: "정기 업무", href: "/recurring" },
-  { name: "견적·납품 문서", href: "/documents" },
-  { name: "양식 관리", href: "/templates" },
-  { name: "문서 작성", href: "/compose" },
-  { name: "가격 및 VAT 검증", href: "/prices" },
-  { name: "첨부·세금계산서", href: "/files" },
-  { name: "결재 관리", href: "/approvals" },
-  { name: "AI 챗봇", href: "/chat" },
-  { name: "AI 보고서·브리핑", href: "/reports" },
-  { name: "Slack 알림", href: "/slack" },
+  { name: "문서 검증", href: "/validate" },
+  { name: "검증 기준 관리", href: "/criteria" },
+  { name: "거래처·프로젝트 관리", href: "/partners" },
+  { name: "문서 보관함", href: "/archive" },
   { name: "관리자·보안 설정", href: "/admin", adminOnly: true },
 ];
 
@@ -84,8 +69,8 @@ export default function AppShell({
 
   return (
     <div className="min-h-screen md:flex">
-      <aside className="bg-slate-900 p-4 text-white md:w-64">
-        <p className="mb-4 text-lg font-bold">ITNB Executive AI</p>
+      <aside className="bg-[#10223b] p-5 text-white md:w-64">
+        <p className="mb-8 text-lg font-bold">ITNB <span className="font-normal text-sky-200">Executive AI</span><span className="block text-[10px] uppercase tracking-widest mt-1 text-slate-400">Document Validator</span></p>
         <nav className="space-y-1">
           {menus
             .filter(
@@ -117,7 +102,7 @@ export default function AppShell({
         </nav>
       </aside>
 
-      <main className="min-w-0 flex-1 space-y-6 p-6">
+      <main className="min-w-0 flex-1 space-y-6 p-4 lg:p-8 bg-slate-50">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">{title}</h1>

@@ -128,7 +128,8 @@ def active_group(db: Session, group_id: int) -> TemplateGroup:
 
 
 def add_version(db, template, name, data, kind, note, user) -> Path:
-    directory = files.FILES_DIR / "templates"
+    from app.validator import root
+    directory = root() / "templates"
     directory.mkdir(parents=True, exist_ok=True)
     stored_name = uuid4().hex
     path = directory / stored_name

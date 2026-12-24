@@ -45,6 +45,8 @@ def check_zip(data: bytes, required: str):
     infos = archive.infolist()
     if len(infos) > 5000 or sum(info.file_size for info in infos) > 200 * 1024 * 1024:
         raise InvalidFile("파일 구조가 비정상적으로 큽니다.")
+    if any("vbaproject" in x.filename.lower() or "/embeddings/" in x.filename.lower() for x in infos):
+        raise InvalidFile("매크로 및 내장 파일은 허용하지 않습니다.")
     if required not in archive.namelist():
         raise InvalidFile("파일 내용이 형식과 다릅니다.")
 

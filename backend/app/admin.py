@@ -11,24 +11,42 @@ from app.models import AuditLog, User, UserSession
 from app.security import hash_password
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
-Position = Literal["프로", "매니저", "주임", "대리", "과장", "차장", "부장", "이사", "상무", "전무", "부사장", "사장", "대표이사"]
+Position = Literal[
+    "프로",
+    "매니저",
+    "주임",
+    "대리",
+    "과장",
+    "차장",
+    "부장",
+    "이사",
+    "상무",
+    "전무",
+    "부사장",
+    "사장",
+    "대표이사",
+]
 
 
 def account_manager(user: User = Depends(get_current_user)):
-    if user.role == "admin" or (user.role == "executive" and user.position == "대표이사"):
+    if user.role == "admin" or (
+        user.role == "executive" and user.position == "대표이사"
+    ):
         return user
     raise HTTPException(403, "계정 관리 권한이 없습니다.")
 
 
 def check_grant(actor, role, position, target=None):
     if actor.role != "admin" and (
-        role == "admin" or position == "대표이사" or
-        (target and (target.role == "admin" or target.position == "대표이사"))
+        role == "admin"
+        or position == "대표이사"
+        or (target and (target.role == "admin" or target.position == "대표이사"))
     ):
-        raise HTTPException(403, "관리자와 대표이사 계정은 관리자만 설정할 수 있습니다.")
+        raise HTTPException(
+            403, "관리자와 대표이사 계정은 관리자만 설정할 수 있습니다."
+        )
     if position == "대표이사" and role != "executive":
         raise HTTPException(422, "대표이사 직급은 임원 권한과 함께 지정하세요.")
-
 
 
 Role = Literal["admin", "executive", "staff"]
@@ -40,6 +58,7 @@ class UserAdmin(BaseModel):
     id: int
     email: str
     name: str
+    department: str | None = Field(default=None, max_length=50)
     position: Position | None = None
     role: str
     is_active: bool
@@ -48,12 +67,14 @@ class UserAdmin(BaseModel):
 class UserCreate(BaseModel):
     email: str = Field(max_length=255, pattern=r"^\s*[^@\s]+@[^@\s]+\s*$")
     name: str = Field(min_length=1, max_length=100)
+    department: str | None = Field(default=None, max_length=50)
     position: Position | None = None
     role: Role
     password: str = Field(min_length=12, max_length=128)
 
 
 class UserPatch(BaseModel):
+    department: str | None = Field(default=None, max_length=50)
     position: Position | None = None
     role: Role | None = None
     is_active: bool | None = None
@@ -73,8 +94,15 @@ class LogOut(BaseModel):
 
 
 def record(db, action, request, admin, target_id):
-    audit(db, action, request, user_id=admin.id, email=admin.email,
-          target_type="user", target_id=target_id)
+    audit(
+        db,
+        action,
+        request,
+        user_id=admin.id,
+        email=admin.email,
+        target_type="user",
+        target_id=target_id,
+    )
 
 
 @router.get("/users", response_model=list[UserAdmin])
@@ -98,6 +126,7 @@ def create_user(
         name=data.name.strip(),
         role=data.role,
         position=data.position,
+        department=data.department,
         password_hash=hash_password(data.password),
     )
     db.add(user)
@@ -127,6 +156,8 @@ def update_user(
     position = data.position if "position" in data.model_fields_set else user.position
     check_grant(admin, data.role or user.role, position, user)
     user.position = position
+    if data.department is not None:
+        user.department = data.department
     if data.role is not None:
         user.role = data.role
     if data.is_active is not None:

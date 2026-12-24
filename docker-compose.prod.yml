@@ -31,6 +31,7 @@ services:
         condition: service_healthy
 
   scheduler:
+    profiles: ["legacy"]
     build: ./backend
     command: ["python", "-m", "app.scheduler"]
     env_file: *env

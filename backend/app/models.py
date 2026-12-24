@@ -35,6 +35,7 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True)
     name: Mapped[str] = mapped_column(String(100))
     password_hash: Mapped[str] = mapped_column(String(255))
+    department: Mapped[str | None] = mapped_column(String(50))
     position: Mapped[str | None] = mapped_column(String(30))
     role: Mapped[str] = mapped_column(String(20), server_default="staff")
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=true())
@@ -1199,3 +1200,19 @@ class Holiday(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     holiday_date: Mapped[date] = mapped_column(Date, unique=True)
     name: Mapped[str] = mapped_column(String(100))
+
+class ValidationSettings(Base):
+    __tablename__ = "validation_settings"
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), primary_key=True)
+    config: Mapped[dict] = mapped_column(JSON)
+
+
+class ValidationRun(Base):
+    __tablename__ = "validation_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
+    author: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    previous: Mapped[int | None] = mapped_column(ForeignKey("validation_runs.id"), unique=True)
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    payload: Mapped[dict] = mapped_column(JSON)
+    review: Mapped[dict | None] = mapped_column(JSON)

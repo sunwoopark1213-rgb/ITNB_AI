@@ -2,6 +2,10 @@ from fastapi import FastAPI, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import text
 
+import os
+from app.validator import router as validator_router
+from app.admin import account_manager
+from fastapi import Depends
 from app.assistant import router as assistant_router
 from app.auth import router as auth_router
 from app.briefing import router as briefing_router
@@ -55,15 +59,23 @@ for router in (
     admin_router,
     briefing_router,
 ):
-    app.include_router(router)
+    if router in (auth_router, admin_router) or os.getenv("ENABLE_LEGACY") == "1":
+        app.include_router(router)
+    elif router is templates_router:
+        app.include_router(router, dependencies=[Depends(account_manager)])
+
+app.include_router(validator_router)
 
 
 @app.middleware("http")
 async def alert_errors(request: Request, call_next):
     try:
-        return await call_next(request)
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        return response
     except Exception as error:
-        await run_in_threadpool(error_alert, request.method, type(error).__name__)
+        if os.getenv("ENABLE_LEGACY") == "1":
+            await run_in_threadpool(error_alert, request.method, type(error).__name__)
         raise
 
 

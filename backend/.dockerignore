@@ -1,0 +1,11 @@
+*
+!app/
+!requirements.txt
+!requirements.lock
+!alembic.ini
+!alembic/
+**/__pycache__
+**/*.env
+**/*.xlsx
+**/*.docx
+**/*.pdf
