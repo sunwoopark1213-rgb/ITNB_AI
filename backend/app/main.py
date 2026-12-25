@@ -4,6 +4,7 @@ from sqlalchemy import text
 
 import os
 from app.validator import router as validator_router
+from app.operations import router as operations_router
 from app.admin import account_manager
 from fastapi import Depends
 from app.assistant import router as assistant_router
@@ -65,6 +66,7 @@ for router in (
         app.include_router(router, dependencies=[Depends(account_manager)])
 
 app.include_router(validator_router)
+app.include_router(operations_router)
 
 
 @app.middleware("http")

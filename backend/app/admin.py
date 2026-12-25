@@ -118,6 +118,8 @@ def create_user(
     db: Session = Depends(get_db),
 ):
     check_grant(admin, data.role, data.position)
+    if not data.name.strip() or not data.password.strip():
+        raise HTTPException(422,"이름과 비밀번호는 공백만 입력할 수 없습니다.")
     email = data.email.strip().lower()
     if db.scalar(select(User.id).where(User.email == email)):
         raise HTTPException(status_code=409, detail="이미 있는 이메일입니다.")
@@ -146,6 +148,10 @@ def update_user(
     admin: User = Depends(account_manager),
     db: Session = Depends(get_db),
 ):
+    if data.password is not None and not data.password.strip():
+        raise HTTPException(422,"비밀번호를 공백만으로 설정할 수 없습니다.")
+    if data.department and not data.department.strip():
+        raise HTTPException(422,"부서명에는 공백만 입력할 수 없습니다.")
     user = db.get(User, user_id, with_for_update=True)
     if user is None:
         raise HTTPException(status_code=404, detail="계정이 없습니다.")

@@ -212,8 +212,11 @@ function FieldsEditor({
           />
           <button
             className={buttonStyle}
-            disabled={!draft.trim()}
+            aria-label="작성 항목 추가"
             onClick={() => {
+              if (!draft.trim()) { toast.error("작성 항목 이름을 입력하세요."); return; }
+              if (fields.some(f=>f.label.trim()===draft.trim())) { toast.error("같은 이름이 이미 있습니다."); return; }
+              toast.success("항목을 추가했습니다. 저장하여 반영하세요.");
               setFields([...fields, { label: draft.trim(), required: false }]);
               setDraft("");
             }}
@@ -311,7 +314,8 @@ function Templates({ user }: { user: User }) {
   const renameGroup = (group: Group) =>
     run(async () => {
       const name = window.prompt("새 그룹 이름", group.name);
-      if (!name?.trim()) return;
+      if (name===null) return;
+      if (!name.trim()) { toast.error("그룹 이름을 입력하세요."); return; }
       await api(`/api/template-groups/${group.id}`, send("PUT", { name, description: group.description }));
       refresh();
     });

@@ -220,3 +220,108 @@ def test_project_scope_and_rules(users):
     assert reviewer.get(path + "/file/0").status_code == 403
     assert not reviewer.get(url + "/workspace").json()["projects"]
     assert admin.get(path).json()["policy"]["version"] == 1
+
+
+def test_ledger(users):
+    admin, reviewer, worker = users
+    uid = worker.get("/api/auth/me").json()["id"]
+    cfg = dict(customer="C", name="P", members={str(uid): dict(price="매입")})
+    pid = admin.put(url + "/projects/0", json=cfg).json()["id"]
+    endpoint = url + f"/operations/{pid}"
+    data = dict(
+        category="매입", model="PN-1", qty=2, price=100, partner="S", start="2026-01-01"
+    )
+    assert worker.post(endpoint, json=data).status_code == 403
+    assert reviewer.get(url + "/operations").status_code == 403
+    assert admin.post(endpoint, json={**data, "model": " "}).status_code == 422
+    assert admin.post(endpoint, json={**data, "qty": -1}).status_code == 422
+    item = admin.post(endpoint, json=data).json()
+    assert admin.post(endpoint, json=data).status_code == 409
+    change = endpoint + "?replace=" + item["id"]
+    assert admin.post(change, json={**data, "price": 120}).is_success
+    assert admin.post(change, json=data).status_code == 409
+    assert admin.post(
+        endpoint, json={**data, "category": "판매", "price": 150}
+    ).is_success
+    assert admin.put(url + f"/projects/{pid}", json={**cfg, "version": 1}).is_success
+    assert "ledger" not in worker.get(url + "/workspace").text
+    report = admin.get(url + "/operations").json()["projects"][0]
+    from openpyxl import load_workbook
+
+    assert worker.get(url + "/ledger.xlsx").status_code == 403
+    book = load_workbook(io.BytesIO(admin.get(url + "/ledger.xlsx").content))
+    assert book["월별 실적"]["G2"].value == 60
+    assert book["분기별 실적"]["H2"].value == 0.2
+    assert report["totals"]["이익률"] == 20
+    assert report["totals"]["이익"] == 60
+    asset = dict(**{**data, "category": "장비", "qty": 1, "price": 0, "ref": "ABC"})
+    assert admin.post(endpoint, json=asset).is_success
+    assert admin.post(endpoint, json=asset).status_code == 409
+    assert admin.post(endpoint, json={**asset, "end": "2025-12-01"}).status_code == 422
+    assert admin.post(endpoint, json={**asset, "category": "호환"}).status_code == 422
+
+
+def test_preview_and_duplicate(users):
+    import json
+
+    a, _, _ = users
+    pid = a.put(
+        url + "/projects/0", json=dict(customer="C", name="P", order="ORD1")
+    ).json()["id"]
+    data = dict(pid=pid, scope="매입", kind="발주서")
+    f = ("order.csv", sample.encode())
+    d = a.post(url + "/preview", data=data, files={"upload": f}).json()
+    assert d["items"][0]["수량"]["value"] == "2"
+    assert not a.get(url + "/runs").json()
+
+    def post(changes):
+        return a.post(
+            url + "/runs",
+            data={**data, "corrections": json.dumps(changes)},
+            files={"uploads": f},
+        )
+
+    assert post({"fake": "x"}).status_code == 422
+    assert post({}).is_success
+    result = post({}).json()
+    checks = a.get(url + "/runs/" + str(result["id"])).json()["checks"]
+    assert {"발주번호 중복", "동일 품목·수량·단가"} <= {x["key"] for x in checks}
+    corrected = post({d["items"][0]["수량"]["at"]: "3"}).json()
+    details = a.get(url + "/runs/" + str(corrected["id"])).json()
+    assert details["docs"][0]["items"][0]["수량"]["original"] == "2"
+    assert corrected["counts"]["오류"] > 0
+
+
+def test_private_templates(users):
+    import shutil
+    from pathlib import Path
+
+    a, _, _ = users
+    pid = a.put(
+        url + "/projects/0",
+        json=dict(customer="C", name="P", order="ORD1", supplier="S"),
+    ).json()["id"]
+    data = dict(issued="2026-01-02", lines=[dict(name="server", qty=2, price=100)])
+    endpoint = url + f"/forms/{pid}/"
+    assert a.post(endpoint + "order", json=data).status_code == 503
+    folder = files.FILES_DIR / "Templates"
+    folder.mkdir()
+    (folder / "ITNB_order.xlsx").write_bytes(b"invalid")
+    assert a.post(endpoint + "order", json=data).status_code == 409
+    if os.getenv("ITNB_TEST_FORMS"):
+        for kind, filename in [
+            ("order", "ITNB_order.xlsx"),
+            ("acceptance", "DB_acceptance.docx"),
+        ]:
+            shutil.copyfile(
+                Path(os.environ["ITNB_TEST_FORMS"]) / filename, folder / filename
+            )
+            res = a.post(endpoint + kind, json=data)
+            res.raise_for_status()
+            doc = extract(filename, res.content)
+            assert doc["items"][0]["수량"]["value"] == "2"
+            if kind == "order":
+                assert doc["fields"]["합계"]["value"] == "220"
+                assert doc["fields"]["발주번호"]["value"] == "ORD1"
+            else:
+                assert doc["fields"]["프로젝트"]["value"] == "P"

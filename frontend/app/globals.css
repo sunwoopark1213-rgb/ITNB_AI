@@ -111,3 +111,166 @@ body {
     overflow: visible;
   }
 }
+
+.sidepanel {
+  background:
+    radial-gradient(ellipse at 0 0, #184568, transparent 42%),
+    linear-gradient(165deg, #112942, #0b192e);
+  box-shadow: 6px 0 26px #19385b0a;
+}
+.sidepanel nav a {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 13px 14px;
+  font-weight: 550;
+  color: #cfdeee;
+  transition:
+    transform 0.18s,
+    background 0.18s;
+}
+.sidepanel nav a:before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border: 1px solid #8eafc8;
+  border-radius: 3px;
+}
+.sidepanel nav a[aria-current] {
+  background: linear-gradient(110deg, #1757b4, #156caa);
+  color: white;
+  box-shadow: 0 6px 16px #031a3844;
+}
+.sidepanel nav a[aria-current]:before {
+  background: #65f1cd;
+  border-color: #65f1cd;
+}
+.surface {
+  background: linear-gradient(#ecf3fc, #f6f8fc 380px);
+  font-variant-numeric: tabular-nums;
+}
+.surface header h1 {
+  letter-spacing: -0.04em;
+  color: #102746;
+}
+.surface header {
+  padding: 4px 0 12px;
+  border-bottom: 1px solid #d8e3f0;
+}
+.dv section {
+  box-shadow: 0 4px 15px #0c345506;
+}
+.dv tr:hover td {
+  background: #f4f9ff;
+}
+.dv button.action,
+.sign-in button {
+  background: linear-gradient(120deg, #165ed3, #1053a5);
+  box-shadow: 0 3px 8px #174eab20;
+}
+.dv label {
+  font-weight: 550;
+}
+.dv label input,
+.dv label select {
+  margin-top: 5px;
+  font-weight: 400;
+}
+:where(input, select, textarea, button, a):focus-visible {
+  outline: 3px solid #3992e2;
+  outline-offset: 2px;
+}
+input:user-invalid,
+select:user-invalid,
+textarea:user-invalid,
+[aria-invalid="true"] {
+  box-shadow: 0 0 0 2px #cf4056;
+}
+.sign-in {
+  background:
+    radial-gradient(circle at 15% 30%, #196076, transparent 48%),
+    linear-gradient(140deg, #092037, #183a62);
+}
+.sign-in form {
+  box-shadow: 0 24px 90px #05172c66;
+  border-top: 5px solid #26b69c;
+}
+.chartbar {
+  width: 58%;
+  border-radius: 7px 7px 2px 2px;
+  transform-origin: bottom;
+}
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes sweep {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes rise {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sidepanel nav a {
+    animation: sweep 0.28s backwards;
+  }
+  .sidepanel nav a:hover {
+    transform: translateX(4px);
+  }
+  .surface,
+  .dv section,
+  .sign-in form {
+    animation: enter 0.32s ease-out backwards;
+  }
+  .chartbar {
+    animation: rise 0.45s ease-out backwards;
+  }
+  button,
+  .surface a {
+    transition:
+      transform 0.16s,
+      box-shadow 0.16s,
+      filter 0.16s;
+  }
+  button:enabled:hover,
+  .surface a:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.06);
+  }
+  button:enabled:active {
+    transform: scale(0.97);
+  }
+}
+@media (max-width: 767px) {
+  .sidepanel nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3px;
+  }
+  .sidepanel nav a {
+    margin: 0;
+    padding: 9px;
+    font-size: 13px;
+  }
+  .sidepanel p {
+    margin-bottom: 12px;
+  }
+}

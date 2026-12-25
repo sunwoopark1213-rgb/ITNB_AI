@@ -2,10 +2,11 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import uuid
 from collections import Counter
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Literal
 from urllib.parse import quote
@@ -117,7 +118,25 @@ def log(db, u, request, action, id):
 @router.get("/workspace")
 def workspace(db: Session = DB, u: User = USER):
     projects = []
+    expiries = []
+    today = datetime.now(KST).date()
     for s in db.scalars(select(Settings)):
+        if manager(u):
+            for item in s.config.get("ledger", []):
+                if (
+                    item["category"] in ("라이선스", "장비", "유지보수", "단종")
+                    and item["end"]
+                ):
+                    days = (date.fromisoformat(item["end"]) - today).days
+                    if 0 <= days <= 90:
+                        expiries.append(
+                            {
+                                "project": s.config["name"],
+                                "category": item["category"],
+                                "model": item["model"],
+                                "days": days,
+                            }
+                        )
         g = rights(s, u)
         if g:
             projects.append(
@@ -126,13 +145,14 @@ def workspace(db: Session = DB, u: User = USER):
                     **{
                         k: v
                         for k, v in s.config.items()
-                        if k != "members" or manager(u)
+                        if not k.startswith("ledger") and (k != "members" or manager(u))
                     },
                     grant=g,
                 )
             )
     out = dict(projects=projects, types=TYPES, keys=list(ALIASES), manage=manager(u))
     if manager(u):
+        out["expiries"] = sorted(expiries, key=lambda x: x["days"])
         out["users"] = [
             dict(id=x.id, name=x.name, department=x.department)
             for x in db.scalars(select(User).where(User.is_active))
@@ -212,7 +232,11 @@ def configure(
     for uid in data.members:
         if not db.get(User, uid):
             raise HTTPException(422, "사용자를 확인하세요.")
-    s.config = dict(config, rules=s.config.get("rules", []))
+    s.config = dict(
+        {k: v for k, v in s.config.items() if k.startswith("ledger")},
+        **config,
+        rules=s.config.get("rules", []),
+    )
     s.config["version"] += 1
     log(db, u, request, "project_access", pid)
     return {"id": pid}
@@ -228,6 +252,11 @@ def rule(pid: int, data: Rule, request: Request, db: Session = DB, u: User = MAN
         or (set(data.mapping) | set(data.required)) - ALIASES.keys()
     ):
         raise HTTPException(422, "필드 또는 유형을 확인하세요.")
+    if any(
+        not re.fullmatch(r".{1,80}![A-Z]{1,3}[1-9][0-9]{0,3}", loc)
+        for loc in data.mapping.values()
+    ):
+        raise HTTPException(422, "위치는 발주서!C6 또는 표1!B4 형식으로 입력하세요.")
     rules = s.config["rules"]
     s.config = {
         **s.config,
@@ -298,6 +327,55 @@ def stored(meta):
         raise HTTPException(503, "보관 파일을 확인하세요.")
 
 
+@router.post("/preview")
+def preview(
+    pid: int = Form(),
+    kind: str = Form(),
+    scope: Scope = Form(),
+    upload: UploadFile | None = None,
+    db: Session = DB,
+    u: User = USER,
+):
+    s, g = access(db, pid, u)
+    if not allow(g, scope):
+        raise HTTPException(403, "가격 권한을 확인하세요.")
+    if kind not in TYPES or not upload:
+        raise HTTPException(422, "문서 유형과 파일을 확인하세요.")
+    data = upload.file.read(MAX_SIZE + 1)
+    if not data or len(data) > MAX_SIZE:
+        raise HTTPException(422, "빈 파일이거나 10 MiB를 초과했습니다.")
+    mapping = next(
+        (r["mapping"] for r in reversed(s.config["rules"]) if r["kind"] == kind), {}
+    )
+    try:
+        return extract(upload.filename or "", data, mapping)
+    except Exception:
+        raise HTTPException(422, "파일 형식, 암호 또는 표 구조를 확인하세요.")
+
+
+def correct(doc, raw):
+    try:
+        edits = json.loads(raw)
+        if not isinstance(edits, dict) or len(edits) > 500:
+            raise ValueError
+        known = {
+            c["at"]: c for line in [doc["fields"], *doc["items"]] for c in line.values()
+        }
+        for at, value in edits.items():
+            if (
+                at not in known
+                or not isinstance(value, str)
+                or not value.strip()
+                or len(value) > 200
+            ):
+                raise ValueError
+            c = known[at]
+            c["original"] = c["value"]
+            c["value"] = value.strip()
+    except (ValueError, TypeError):
+        raise HTTPException(422, "보정 위치와 값(1~200자)을 확인하세요.")
+
+
 @router.post("/runs")
 def run(
     request: Request,
@@ -305,6 +383,7 @@ def run(
     kind: str = Form(),
     scope: Scope = Form(),
     uploads: list[UploadFile] = None,
+    corrections: str = Form("{}"),
     previous: int = Form(0),
     reference: int = Form(0),
     db: Session = DB,
@@ -350,6 +429,8 @@ def run(
         except Exception:
             raise HTTPException(422, "파일 형식·암호·크기 또는 문서 구조를 확인하세요.")
         doc["hash"] = hashlib.sha256(data).hexdigest()
+        if not index:
+            correct(doc, corrections)
         docs.append(doc)
         blobs.append(data)
     if reference:
@@ -375,6 +456,20 @@ def run(
         "공급사": cfg["supplier"],
     }
     checks = inspect(docs[0], docs[1:], policy, context)
+    for line in [docs[0]["fields"], *docs[0]["items"]]:
+        for k, c in line.items():
+            if "original" in c:
+                checks.append(
+                    dict(
+                        status="주의",
+                        key=k + " 수동 보정",
+                        hint="원본과 보정값을 대조하세요",
+                        source="사용자 입력",
+                        actual=c["value"],
+                        expected=c["original"],
+                        at=c["at"],
+                    )
+                )
     financial = any(
         any(k in row for k in ["단가", "공급가액", "부가세", "합계"])
         for d in docs
@@ -422,6 +517,26 @@ def run(
             issue("동일 원본", f"기존 검증 #{prior.id} 확인")
         if prior.payload["kind"] != kind:
             continue
+        if kind == "발주서" and prior.payload["scope"] == scope:
+            old_order = val(old["fields"], "발주번호") or prior.payload["context"].get(
+                "발주번호"
+            )
+            if order and norm(order) == norm(old_order or ""):
+                issue("발주번호 중복", f"기존 발주 #{prior.id}와 추가 발주 여부 확인")
+
+            def signature(d):
+                return sorted(
+                    (
+                        norm(val(x, "모델") or val(x, "품명")),
+                        number(val(x, "수량")) or 0,
+                        number(val(x, "단가")) or 0,
+                    )
+                    for x in d["items"]
+                )
+
+            items = signature(target)
+            if items and all(all(i) for i in items) and items == signature(old):
+                issue("동일 품목·수량·단가", f"발주 #{prior.id}와 중복 여부 확인")
         num = val(target["fields"], "문서번호")
         if num and num == val(old["fields"], "문서번호"):
             issue("문서번호 중복", f"기존 검증 #{prior.id} 확인")

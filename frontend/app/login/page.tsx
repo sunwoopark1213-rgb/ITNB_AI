@@ -36,7 +36,7 @@ export default function LoginPage() {
   const inputStyle = "w-full rounded-lg border border-slate-300 px-3 py-2";
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
+    <main className="sign-in flex min-h-screen items-center justify-center p-4">
       <form
         onSubmit={handleSubmit}
         className="w-full max-w-sm space-y-4 rounded-2xl bg-white p-8 shadow"

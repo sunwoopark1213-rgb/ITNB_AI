@@ -4,11 +4,24 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ReactNode, useEffect, useState } from "react";
 
-export type User = { id: number; email: string; name: string; position?: string | null; role: string };
+export type User = {
+  id: number;
+  email: string;
+  name: string;
+  position?: string | null;
+  role: string;
+};
 
-const menus: { name: string; href?: string; adminOnly?: boolean; managerOnly?: boolean }[] = [
+const menus: {
+  name: string;
+  href?: string;
+  adminOnly?: boolean;
+  managerOnly?: boolean;
+}[] = [
   { name: "대시보드", href: "/" },
   { name: "문서 검증", href: "/validate" },
+  { name: "문서 자동 작성", href: "/drafts" },
+  { name: "사업 관리", href: "/operations", adminOnly: true },
   { name: "검증 기준 관리", href: "/criteria" },
   { name: "거래처·프로젝트 관리", href: "/partners" },
   { name: "문서 보관함", href: "/archive" },
@@ -69,22 +82,34 @@ export default function AppShell({
 
   return (
     <div className="min-h-screen md:flex">
-      <aside className="bg-[#10223b] p-5 text-white md:w-64">
-        <p className="mb-8 text-lg font-bold">ITNB <span className="font-normal text-sky-200">Executive AI</span><span className="block text-[10px] uppercase tracking-widest mt-1 text-slate-400">Document Validator</span></p>
+      <aside className="sidepanel shrink-0 bg-[#10223b] p-5 text-white md:w-64">
+        <p className="mb-8 text-lg font-bold">
+          ITNB <span className="font-normal text-sky-200">Executive AI</span>
+          <span className="block text-[10px] uppercase tracking-widest mt-1 text-slate-400">
+            Business Workspace
+          </span>
+        </p>
         <nav className="space-y-1">
           {menus
             .filter(
               (menu) =>
-                (!menu.adminOnly || user.role === "admin" || (user.role === "executive" && user.position === "대표이사")) &&
+                (!menu.adminOnly ||
+                  user.role === "admin" ||
+                  (user.role === "executive" &&
+                    user.position === "대표이사")) &&
                 (!menu.managerOnly || user.role !== "staff"),
             )
-            .map((menu) =>
+            .map((menu, index) =>
               menu.href ? (
                 <Link
                   key={menu.name}
+                  aria-current={pathname === menu.href ? "page" : undefined}
+                  style={{ animationDelay: index * 35 + "ms" }}
                   href={menu.href}
                   className={`block rounded-lg px-3 py-2 text-sm ${
-                    pathname === menu.href ? "bg-blue-700" : "hover:bg-slate-800"
+                    pathname === menu.href
+                      ? "bg-blue-700"
+                      : "hover:bg-slate-800"
                   }`}
                 >
                   {menu.name}
@@ -102,7 +127,10 @@ export default function AppShell({
         </nav>
       </aside>
 
-      <main className="min-w-0 flex-1 space-y-6 p-4 lg:p-8 bg-slate-50">
+      <main
+        key={pathname}
+        className="surface min-w-0 flex-1 space-y-6 p-4 lg:p-8 bg-slate-50"
+      >
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">{title}</h1>

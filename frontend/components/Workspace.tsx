@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, FormEvent } from "react";
 import Link from "next/link";
+import Charts from "./Charts";
 import { toast } from "sonner";
 import AppShell from "./AppShell";
 type Grant = { role: string; price: string; download: boolean };
@@ -38,6 +39,12 @@ type Info = {
   keys: string[];
   types: string[];
   storage: string;
+  expiries?: {
+    project: string;
+    category: string;
+    model: string;
+    days: number;
+  }[];
 };
 type Row = {
   id: number;
@@ -126,7 +133,33 @@ function Panel({ mode }: { mode: string }) {
     [edit, T] = useState<number>(0),
     [filter, F] = useState(""),
     [ref, H] = useState(0);
+  const [preview, showPreview] =
+    useState<Pick<Detail["docs"][number], "fields" | "items">>();
+  const [changes, change] = useState<Record<string, string>>({});
   const [files, U] = useState<File[]>([]);
+  useEffect(() => {
+    showPreview(undefined);
+    change({});
+  }, [files, kind, pid, scope]);
+  function readFile() {
+    if (!p || !files.length) {
+      toast.error("프로젝트와 파일을 먼저 선택하세요.");
+      return;
+    }
+    const fd = new FormData();
+    fd.append("pid", String(pid));
+    fd.append("kind", kind);
+    fd.append("scope", scope);
+    fd.append("upload", files[0]);
+    task("원본 읽는 중", async () => {
+      const d = await api("/preview", { method: "POST", body: fd });
+      showPreview(d);
+      change({});
+      if (!d.items.length)
+        toast.warning("품목을 찾지 못했습니다. 양식과 검증 기준을 확인하세요.");
+      else toast.success("품목 " + d.items.length + "건을 읽었습니다.");
+    });
+  }
   async function refresh() {
     const [info, rows] = await Promise.all([api("/workspace"), api("/runs")]);
     I(info);
@@ -282,7 +315,10 @@ function Panel({ mode }: { mode: string }) {
   }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!p || !files.length) return E("프로젝트와 대상 파일을 선택하세요.");
+    if (!p || !files.length) {
+      toast.error("프로젝트와 대상 파일을 선택하세요.");
+      return E("프로젝트와 대상 파일을 선택하세요.");
+    }
     const fd = new FormData();
     for (const [k, v] of Object.entries({
       pid,
@@ -292,6 +328,7 @@ function Panel({ mode }: { mode: string }) {
       reference: ref,
     }))
       fd.append(k, String(v));
+    fd.append("corrections", JSON.stringify(changes));
     files.forEach((f) => fd.append("uploads", f));
     D(undefined);
     task("업로드 · 데이터 추출 · 규칙 검증 · 보관 중", async () => {
@@ -302,6 +339,8 @@ function Panel({ mode }: { mode: string }) {
       await refresh();
       await open(r.id);
       if (r.counts.오류) toast.warning("오류 " + r.counts.오류 + "건 발견");
+      else if (r.counts["확인 불가"] || r.counts.주의)
+        toast.warning("저장 완료 · 주의 및 확인 불가 항목을 검토하세요.");
       else toast.success("검증 결과 저장 완료");
     });
   }
@@ -323,10 +362,13 @@ function Panel({ mode }: { mode: string }) {
     a.href = href;
     a.download = name;
     a.click();
+    toast.success("다운로드를 시작했습니다.");
     setTimeout(() => URL.revokeObjectURL(href), 30000);
   }
   function upload(fs: File[]) {
     if (
+      !fs.length ||
+      fs.some((f) => !f.size) ||
       fs.length > 6 ||
       fs.some(
         (f) =>
@@ -337,6 +379,7 @@ function Panel({ mode }: { mode: string }) {
       return;
     }
     U(fs);
+    toast.success(fs.length + "개 파일을 선택했습니다.");
   }
   const kinds = (
     <select
@@ -394,6 +437,29 @@ function Panel({ mode }: { mode: string }) {
                 문서 검증 시작　→
               </Link>
             </div>
+            {data.manage && !!data.expiries?.length && (
+              <section>
+                <h3>90일 이내 보증·계약·지원 종료　{data.expiries.length}건</h3>
+                {data.expiries.slice(0, 5).map((x, i) => (
+                  <p key={i}>
+                    <b
+                      className={
+                        x.days <= 30
+                          ? "text-rose-700"
+                          : x.days <= 60
+                            ? "text-amber-700"
+                            : "text-blue-700"
+                      }
+                    >
+                      {x.days ? "D-" + x.days : "오늘"}
+                    </b>
+                    　{x.project} · {x.category} · {x.model}
+                  </p>
+                ))}
+                <Link href="/operations">사업 관리에서 확인 →</Link>
+              </section>
+            )}
+            <Charts rows={rows} latest={latest} types={data.types} />
             <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
               {stats.map(([k, v]) => (
                 <section key={k}>
@@ -596,6 +662,8 @@ function Panel({ mode }: { mode: string }) {
                           </label>
                           <input
                             placeholder="자동 탐색"
+                            pattern=".{1,80}![A-Z]{1,3}[1-9][0-9]{0,3}"
+                            title="발주서!C6 또는 표1!B4"
                             name={"map" + k}
                             defaultValue={rule?.mapping[k]}
                           />
@@ -722,6 +790,37 @@ function Panel({ mode }: { mode: string }) {
                   }}
                 />
               </label>
+              {preview && (
+                <details open>
+                  <summary>
+                    대상 문서 추출값 · 변경 전 값은 이력에 보존됩니다
+                  </summary>
+                  <div className="grid sm:grid-cols-3 gap-3 max-h-80 overflow-auto p-2">
+                    {[preview.fields, ...preview.items].map((row, i) =>
+                      Object.entries(row).map(([k, c]) => (
+                        <label key={i + k}>
+                          {i ? i + "행 " : ""}
+                          {k} · {c.at}
+                          <input
+                            value={changes[c.at] ?? c.value}
+                            maxLength={200}
+                            onChange={(e) => {
+                              const next = { ...changes };
+                              if (e.target.value === c.value) delete next[c.at];
+                              else next[c.at] = e.target.value;
+                              change(next);
+                            }}
+                          />
+                        </label>
+                      )),
+                    )}
+                  </div>
+                  <p>
+                    원본 파일은 변경되지 않습니다. 미리보기를 다시 실행하면
+                    보정값이 초기화됩니다.
+                  </p>
+                </details>
+              )}
               {files.map((f, i) => (
                 <div className="my-2 flex gap-2 items-center" key={i}>
                   <b>{i ? "기준" : "대상"}</b>
@@ -757,7 +856,10 @@ function Panel({ mode }: { mode: string }) {
                       </option>
                     ))}
                 </select>
-                <button className="action" disabled={!files.length || !p}>
+                <button type="button" onClick={readFile}>
+                  추출 미리보기
+                </button>
+                <button className="action">
                   {previous ? "수정본 재검증" : "검증 시작"}
                 </button>
               </div>
