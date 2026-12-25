@@ -1,5 +1,6 @@
 "use client";
 
+import MenuTour from "./MenuTour";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ReactNode, useEffect, useState } from "react";
@@ -80,6 +81,14 @@ export default function AppShell({
     return <main className="p-8">{error || "불러오는 중..."}</main>;
   }
 
+  const visibleMenus = menus.filter(
+    (menu) =>
+      (!menu.adminOnly ||
+        user.role === "admin" ||
+        (user.role === "executive" && user.position === "대표이사")) &&
+      (!menu.managerOnly || user.role !== "staff"),
+  );
+
   return (
     <div className="min-h-screen md:flex">
       <aside className="sidepanel shrink-0 bg-[#10223b] p-5 text-white md:w-64">
@@ -90,41 +99,31 @@ export default function AppShell({
           </span>
         </p>
         <nav className="space-y-1">
-          {menus
-            .filter(
-              (menu) =>
-                (!menu.adminOnly ||
-                  user.role === "admin" ||
-                  (user.role === "executive" &&
-                    user.position === "대표이사")) &&
-                (!menu.managerOnly || user.role !== "staff"),
-            )
-            .map((menu, index) =>
-              menu.href ? (
-                <Link
-                  key={menu.name}
-                  aria-current={pathname === menu.href ? "page" : undefined}
-                  style={{ animationDelay: index * 35 + "ms" }}
-                  href={menu.href}
-                  className={`block rounded-lg px-3 py-2 text-sm ${
-                    pathname === menu.href
-                      ? "bg-blue-700"
-                      : "hover:bg-slate-800"
-                  }`}
-                >
-                  {menu.name}
-                </Link>
-              ) : (
-                <div
-                  key={menu.name}
-                  className="flex justify-between px-3 py-2 text-sm text-slate-400"
-                >
-                  <span>{menu.name}</span>
-                  <span className="text-xs">준비 중</span>
-                </div>
-              ),
-            )}
+          {visibleMenus.map((menu, index) =>
+            menu.href ? (
+              <Link
+                key={menu.name}
+                aria-current={pathname === menu.href ? "page" : undefined}
+                style={{ animationDelay: index * 35 + "ms" }}
+                href={menu.href}
+                className={`block rounded-lg px-3 py-2 text-sm ${
+                  pathname === menu.href ? "bg-blue-700" : "hover:bg-slate-800"
+                }`}
+              >
+                {menu.name}
+              </Link>
+            ) : (
+              <div
+                key={menu.name}
+                className="flex justify-between px-3 py-2 text-sm text-slate-400"
+              >
+                <span>{menu.name}</span>
+                <span className="text-xs">준비 중</span>
+              </div>
+            ),
+          )}
         </nav>
+        <MenuTour key={user.id} userId={user.id} menus={visibleMenus} />
       </aside>
 
       <main
